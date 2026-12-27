@@ -30,6 +30,9 @@ internal static class Pieces
         return false;
     }
 
+    /// <summary>Someone wide has touched Link beside its own box: a heart, and not on top of another hit, nor while he still blinks from one.</summary>
+    public static void Touch() { if (Game.Link.Blinking == 0 && Game.Memory.link_auxiliary_state == 0 && Game.Memory.link_give_damage == 0) Game.Link.Damage(8); }
+
     public static bool Flash(Sprite s) => s.HitFlash > 0 && (s.Age & 2) != 0;
 }
 
@@ -566,7 +569,7 @@ public sealed class Digdogger : ModSpriteType
         }
         if (Heard != st.Heard) { st.Shrinking = 64; s.PlaySound(SoundEffect.BossHit); return; }
         s.CheckContactWithLink();
-        if (Math.Abs(Game.Link.X - s.X) < 19 && Math.Abs(Game.Link.Y + 4 - s.Y) < 18) Game.Link.Damage(8);
+        if (Math.Abs(Game.Link.X - s.X) < 19 && Math.Abs(Game.Link.Y + 4 - s.Y) < 18) Pieces.Touch();
         Drift(ref st.X, ref st.Y, ref st.DX, ref st.DY, ref st.Turn, 0.5, 46, 194, 34, 106);
         (s.X, s.Y) = ((int)st.X, (int)st.Y);
     }
@@ -661,7 +664,7 @@ public sealed class Gohma : ModSpriteType
         s.RecoilTimer = s.StunTimer = 0;
         s.Invincible = s.SwordClinks = true;
         s.CheckContactWithLink();
-        if (Math.Abs(Game.Link.X - s.X) < 28 && Math.Abs(Game.Link.Y + 2 - s.Y) < 12) Game.Link.Damage(8);
+        if (Math.Abs(Game.Link.X - s.X) < 28 && Math.Abs(Game.Link.Y + 2 - s.Y) < 12) Pieces.Touch();
         st.Eye = EyeOf(st.Clock);
         if (Pieces.Arrow(s.X - 16, s.Y - 2, 48, 18))
         {

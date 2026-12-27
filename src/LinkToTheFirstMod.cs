@@ -4,15 +4,19 @@ namespace LinkToTheFirst;
 
 /// <summary>
 /// Turns the player's own NES cartridge file into a world to walk in. The whole overworld, its caves and
-/// the first six dungeons, in its own look or in Zelda 3's. Idea, design and tests: cloudhaacker. Code: Claude (AI).
+/// its nine dungeons, in its own look or in Zelda 3's. Idea, design and tests: cloudhaacker. Code: Claude (AI).
 /// </summary>
 public sealed class LinkToTheFirstMod : Mod
 {
     public override string Id => "LinkToTheFirst";
     public override string Name => "Link to the First";
-    public override Version Version => new(0, 20, 0);
+    public override Version Version => new(0, 20, 1);
     public override string Author => "cloudhaacker, Claude AI";
-    public override string Description => "The first quest, played in Triforge from your own NES ROM. Contains no game data: you choose your own file. Early test. Ideas, design and testing by cloudhaacker. Code by Claude, Anthropic's AI.";
+    public override string Description => "EARLY TEST. The first quest of the original NES game, played inside Triforge: the whole overworld, all nine dungeons and the ending. "
+        + "Play it in Zelda 3's look or in the classic NES look, scrolling smoothly or screen by screen, and switch at any time. Maps that fill in as you explore, optional hints, saves that go on where you stopped, achievements of its own.\n\n"
+        + "You need your own NES ROM file (.nes, the original USA version works best): the mod asks for it once and copies it into its folder on your computer. No ROM and no game graphics, music or text are included, and please don't ask for them. It does not use the Internet.\n\n"
+        + "It is not finished: the second quest is not in, and nobody has reported a full playthrough yet. Give it a profile of its own and start a new game file.\n\n"
+        + "Ideas, design and testing by cloudhaacker. All of the code by Claude, Anthropic's AI. A fan project, not made or approved by Nintendo.";
     public override string Website => "https://github.com/cloudhaacker/Link-to-the-First";
     public override void LoadServer(ModServer server) { }
 
@@ -42,7 +46,6 @@ public sealed class LinkToTheFirstMod : Mod
     public override void Load(ModContext ctx)
     {
         _ctx = ctx;
-        if (OldName.Take(ctx)) { ctx.AddStartupScreen(OldName.Screen); return; }
         _world = ctx.CreateWorld("Overworld");
         _world.Name = "Imported world";
         _world.IsOutdoors = true;
@@ -94,10 +97,6 @@ public sealed class LinkToTheFirstMod : Mod
         .Submenu("Maps", Maps, "X shows the land or the dungeon you are in as it really looks, filling in as you explore.")
         .Submenu("Hints", () => _hints.Menu(), "A chime when a secret is near, and signs on the maps where one is. All off at first.")
         .Submenu("Music", () => _music.Menu(), "Zelda 1's own songs from your ROM, Zelda 3's, or your own sets of music: what plays where, and a player to compare them.")
-        .Button("Take back Zelda 3's achievements", () => _status = _feats == null ? "Choose your ROM first." : _feats.TakeBack(),
-            "Before 0.16, this quest could earn Zelda 3's achievements by mistake. This takes them all back in the game file you are playing. Ours stay.", () => _feats?.Mistaken() > 0)
-        .Button("Save the sprite sheets", () => _status = _rom == null ? "Choose your ROM first." : SpriteSheets.Save(_ctx, _rom),
-            "Two pictures, made on your computer from your own files: everyone in Zelda 1 beside the nearest in Zelda 3, and everyone in Zelda 3.")
         .Text("Unzip the ROM first. Then go back and start a NEW game file.");
 
     // ---- The maps
@@ -110,8 +109,7 @@ public sealed class LinkToTheFirstMod : Mod
         .Choice("Dungeons", new[] { "The rooms themselves", "Squares, as in Zelda 1" }, () => _ctx.Settings.Get("RoomMap", true) ? 0 : 1, v => _ctx.Settings.Set("RoomMap", v == 0),
             "The rooms you have been in. The dungeon's map adds a square for each of the others.")
         .Choice("The compass", new[] { "Shows the other rooms too", "Only the Triforce" }, () => _ctx.Settings.Get("CompassRooms", true) ? 0 : 1, v => _ctx.Settings.Set("CompassRooms", v == 0),
-            "With the map and the compass, the rooms you have not been in show too, dark until you go there. The compass marks the Triforce either way.")
-        .Text("Rooms and land you explored before version 0.14 show once you go there again.");
+            "With the map and the compass, the rooms you have not been in show too, dark until you go there. The compass marks the Triforce either way.");
 
     private LandMap LandWay => (LandMap)Math.Clamp(_ctx.Settings.Get("LandMap", 0), 0, 3);
     private bool UnderOurs => _rom != null && Game.World.IsIndoors && Interiors.IsOurs(Game.World.Room);

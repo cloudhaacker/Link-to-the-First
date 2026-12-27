@@ -111,8 +111,6 @@ Files with other names work too if you choose them yourself, one place at a time
 | Option | What it does |
 |---|---|
 | **Choose your NES ROM** | Picks your `.nes` file. Unzip it first. It is copied into the mod's folder on your computer and goes nowhere else. To change it later, delete `my-rom.nes` in the mod's folder and restart. |
-| **Take back Zelda 3's achievements** | Only for game files from before 0.16, which could earn Zelda 3's achievements by mistake. |
-| **Save the sprite sheets** | Makes two pictures from your own files: everyone in Zelda 1 beside the nearest match in Zelda 3, and everyone in Zelda 3. Please keep these to yourself, since the art is Nintendo's. |
 
 ![The options menu](images/options.jpg)
 

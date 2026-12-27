@@ -584,7 +584,7 @@ public sealed class Dodongo : ModSpriteType
         s.SwordClinks = st.Mode != 2;
         s.CheckContactWithLink();
         if (st.Mode == 2 && s.Health < 40) { s.Invincible = false; s.Kill(); return; }
-        if (IsSideways(st.Walk.Way) && Math.Abs(Game.Link.X - s.X - 16) < 13 && Math.Abs(Game.Link.Y - s.Y) < 13) Game.Link.Damage(8);   // its other half
+        if (IsSideways(st.Walk.Way) && Math.Abs(Game.Link.X - s.X - 16) < 13 && Math.Abs(Game.Link.Y - s.Y) < 13) Pieces.Touch();   // its other half
         if (st.Mode == 0) st.Walk.Step(s, 0.5, 0.5, Free);
         else if (--st.Timer <= 0)
         {

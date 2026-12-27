@@ -1,0 +1,1 @@
+0.20.1: first version in the catalogue, still an early test. The wide bosses (Dodongo, Digdogger and Gohma) no longer hurt Link again and again while they touch him. 0.20.0: saved games go on where you saved, hints for hidden places (off at first), and in the NES look Link no longer flickers for good after a hit and the sword beam flies in line with the sword.

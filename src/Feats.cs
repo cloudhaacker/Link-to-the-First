@@ -84,7 +84,7 @@ public sealed class Feats
         foreach (int level in dungeons.Keys.OrderBy(l => l))
         {
             int l = level;
-            Put($"boss{l}", l switch { 7 => "Untouched, Again: Aquamentus", 8 => "Untouched: Four Heads", 9 => "Untouched: The King of Evil", _ => $"Untouched: {s_bosses[l]}" }, $"Beat {s_bosses[l]} in Level {l} without being hurt in the room.", 0, null, _ => SpriteSheets.Boss(rom, l));
+            Put($"boss{l}", l switch { 7 => "Untouched, Again: Aquamentus", 8 => "Untouched: Four Heads", 9 => "Untouched: The King of Evil", _ => $"Untouched: {s_bosses[l]}" }, $"Beat {s_bosses[l]} in Level {l} without being hurt in the room.", 0, null, _ => BossPictures.Boss(rom, l));
         }
         Add("brink", "By a Thread", "Beat a dungeon's boss with one heart or less.", 0x22, null);
         Add("unarmed", "Who Needs a Sword?", "Win the piece of the Triforce in Level 1 without a sword.", 0x08, null, true);
@@ -183,22 +183,5 @@ public sealed class Feats
             _ctx.Log($"Zelda 3's {n} achievements rest while this quest is played");
         }
         catch (Exception e) { _ctx.LogWarning("Zelda 3's achievements may still come up in this quest: " + e.Message); }
-    }
-
-    /// <summary>How many of the other game's this game file was given by mistake.</summary>
-    public int Mistaken() => _isOurs() ? Game.Achievements.Original.Count(a => a.IsUnlocked) : 0;
-
-    /// <summary>These are taken back.</summary>
-    public string TakeBack()
-    {
-        try
-        {
-            int n = Mistaken();
-            if (n == 0) return "There are none to take back.";
-            foreach (var a in Theirs().ToArray()) a.GetType().GetMethod("Forget", Any).Invoke(a, null);
-            Book.GetMethod("Save", Any, Type.EmptyTypes).Invoke(null, null);
-            return $"{n} taken back.";
-        }
-        catch (Exception e) { _ctx.LogWarning("Zelda 3's achievements could not be taken back: " + e); return "It did not work. The log says why."; }
     }
 }
