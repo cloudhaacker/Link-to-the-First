@@ -1,14 +1,14 @@
 namespace LinkToTheFirst;
 
 /// <summary>
-/// Plays the songs of the player's own file as the first console did: the file's own music program, run by a small copy of its processor,
+/// Plays the songs and the sound effects of the player's own file as the first console did: the file's own music program, run by a small copy of its processor,
 /// and what it asks of the sound chip (two square waves, a triangle, a noise, samples) worked out wave by wave. The result is a .wav.
 /// </summary>
 public sealed class NesPlayer : Processor
 {
     public const int Rate = 44100;
     private const double Clock = 1789772.727, FrameRate = 60.0988;
-    private const int Play = 0x9825, Ask = 0x0600, Playing = 0x0609;       // the program of the first game: where it starts, the song asked for, the one playing
+    private const int Play = 0x9825, Ask = 0x0600, Playing = 0x0609, Noise = 0x0606;       // the program of the first game: where it starts, the song asked for, the one playing, the noise playing
 
     /// <summary><paramref name="rom"/>: the cartridge's program, without the file's header.</summary>
     public NesPlayer(byte[] rom)
@@ -42,15 +42,7 @@ public sealed class NesPlayer : Processor
             }
             Frame(made);
         }
-        // (the console's own filters, and a soft seam)
-        float slow = made.Count > 0 ? made[0] : 0, last = 0;
-        var px = new float[made.Count];
-        for (int i = 0; i < px.Length; i++)
-        {
-            slow += (made[i] - slow) * 0.0053f;                 // under 37 Hz nothing
-            last += (made[i] - slow - last) * 0.86f;            // over 14 kHz little
-            px[i] = last;
-        }
+        var px = Heard(made);                                    // (and a soft seam)
         int from = (int)(loop / FrameRate * Rate);
         if (loop > 0)
             for (int i = 0, n = Math.Min(220, from); i < n; i++)
@@ -59,6 +51,52 @@ public sealed class NesPlayer : Processor
                 px[px.Length - n + i] = px[px.Length - n + i] * (1 - t) + px[from - n + i] * t;
             }
         return (px.Select(v => (short)Math.Clamp(v * 60000, short.MinValue, short.MaxValue)).ToArray(), loop < 0 ? -1 : (double)from / Rate);
+    }
+
+    /// <summary>
+    /// A sound effect: <paramref name="ask"/> is where the game asks for it (0x601 a recording, 0x602 a tune, 0x603 a noise, 0x604 a second
+    /// tune), <paramref name="which"/> the one of the eight there. From where it is first heard to where it no longer is; one that
+    /// <paramref name="goesOn"/>: from its beginning to where it begins again.
+    /// </summary>
+    public short[] Effect(int ask, int which, bool goesOn = false)
+    {
+        for (int i = 0; i < 4; i++) Run(Play);
+        var made = new List<float>(Rate * 3);
+        _m[ask] = (byte)which;
+        int begun = 0, again = -1;
+        for (int f = 0; f < 300 && again < 0; f++)
+        {
+            int starts = _dmcStarts;
+            Run(Play);
+            if (goesOn && (ask == 0x601 ? _dmcStarts != starts && begun++ > 0 : f > 0 && _m[Noise] == 0)) again = made.Count;
+            Frame(made);
+        }
+        var px = Heard(made);
+        int from = 0, end = px.Length;
+        if (again > 0) end = again;
+        else
+        {
+            while (end > 0 && Math.Abs(px[end - 1]) < 0.002f) end--;
+            while (from < end && Math.Abs(px[from]) < 0.002f) from++;
+            (from, end) = (Math.Max(0, from - 40), Math.Min(px.Length, end + 200));
+        }
+        var cut = px[from..end];
+        for (int i = 0; i < 200 && i < cut.Length; i++) cut[^(i + 1)] *= i / 200f;           // (no click at the end)
+        return Array.ConvertAll(cut, v => (short)Math.Clamp(v * 60000, short.MinValue, short.MaxValue));
+    }
+
+    /// <summary>The console's own filters.</summary>
+    private static float[] Heard(List<float> made)
+    {
+        float slow = made.Count > 0 ? made[0] : 0, last = 0;
+        var px = new float[made.Count];
+        for (int i = 0; i < px.Length; i++)
+        {
+            slow += (made[i] - slow) * 0.0053f;                 // under 37 Hz nothing
+            last += (made[i] - slow - last) * 0.86f;            // over 14 kHz little
+            px[i] = last;
+        }
+        return px;
     }
 
     public static void Save(string path, short[] samples)
@@ -118,7 +156,7 @@ public sealed class NesPlayer : Processor
     private readonly Voice _noise = new();
     private int _triControl, _triPeriod, _triTimer, _triStep, _triLength, _triLinear, _noiseBits = 1;
     private bool _triReload, _triOn, _noiseShort;
-    private int _dmcRate = 428, _dmcTimer, _dmcLevel, _dmcStart, _dmcSize, _dmcAt, _dmcLeft, _dmcBits, _dmcBuffer;
+    private int _dmcRate = 428, _dmcTimer, _dmcLevel, _dmcStart, _dmcSize, _dmcAt, _dmcLeft, _dmcBits, _dmcBuffer, _dmcStarts;
     private bool _dmcLoop;
     private readonly float[] _pulseTable = new float[31], _restTable = new float[203];
 
@@ -158,7 +196,7 @@ public sealed class NesPlayer : Processor
                 foreach (var s in _square) if (!s.On) s.Length = 0;
                 if (!_triOn) _triLength = 0;
                 if (!_noise.On) _noise.Length = 0;
-                if ((v & 16) == 0) _dmcLeft = 0; else if (_dmcLeft == 0) (_dmcAt, _dmcLeft) = (_dmcStart, _dmcSize);
+                if ((v & 16) == 0) _dmcLeft = 0; else if (_dmcLeft == 0) { (_dmcAt, _dmcLeft) = (_dmcStart, _dmcSize); _dmcStarts++; }
                 break;
             case 23: if ((v & 128) != 0) { Quarter(); Half(); } break;
         }

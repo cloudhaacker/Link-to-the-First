@@ -29,6 +29,8 @@ public sealed partial class RomReader
 
     public int FirstRoomOf(int level) => _rom[InfoOf(level) + 0x2F];
     public int BossRoomOf(int level) => _rom[InfoOf(level) + 0x3E];
+    /// <summary>Which roar of its boss is heard in a room (1-3; 0 none).</summary>
+    public int RoarIn(int level, int room) => _rom[RoomsOf(level) + 0x200 + room] >> 5 & 3;
     /// <summary>The rooms under the ground (their two ways up lead to CellarWays).</summary>
     public IEnumerable<int> CellarsOf(int level) =>
         Enumerable.Range(0, 128).Where(r => (_rom[RoomsOf(level) + r + 0x180] & 0x3F) is 0x3E or 0x3F);

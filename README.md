@@ -6,7 +6,7 @@
 
 <p align="center">
   <b>The original NES Zelda quest, played inside the <a href="https://github.com/Lejiww/Triforge">Triforge</a> engine from your own ROM.</b><br>
-  Early test 0.20.1
+  Early test 0.21.0
 </p>
 
 <p align="center">
@@ -64,6 +64,10 @@ Give the mod a profile of its own if you also play Zelda 3 in Triforge.
 - Zelda 1's songs from your ROM, Zelda 3's songs, or your own files
 - One choice for everything, or a different song for each place and dungeon
 
+**Sound effects**
+- Zelda 1's own from your ROM, or Zelda 3's: with the look, always the same, or a kind at a time
+- With Zelda 1's, the sea is heard along the coast and a boss roars from rooms away
+
 **Achievements**
 - Dozens of the quest's own, shown on Triforge's achievements page
 
@@ -103,7 +107,6 @@ If you use the Music packs mod, its packs show up in the list by themselves. [Mo
 
 - The second quest. The ending invites you to it, as the original does, but for now it puts you back at the start with everything you have.
 - A choose-your-file screen in Zelda 1's look
-- Zelda 1's sound effects
 - Falling rocks and Zoras
 - Bait that draws enemies
 - More of the NES look: the status bar, bombs and explosions

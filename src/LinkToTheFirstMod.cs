@@ -10,7 +10,7 @@ public sealed class LinkToTheFirstMod : Mod
 {
     public override string Id => "LinkToTheFirst";
     public override string Name => "Link to the First";
-    public override Version Version => new(0, 20, 1);
+    public override Version Version => new(0, 21, 0);
     public override string Author => "cloudhaacker, Claude AI";
     public override string Description => "EARLY TEST. The first quest of the original NES game, played inside Triforge: the whole overworld, all nine dungeons and the ending. "
         + "Play it in Zelda 3's look or in the classic NES look, scrolling smoothly or screen by screen, and switch at any time. Maps that fill in as you explore, optional hints, saves that go on where you stopped, achievements of its own.\n\n"
@@ -33,6 +33,7 @@ public sealed class LinkToTheFirstMod : Mod
     private int _wait;
     private CaveScene _caves;
     private PackMusic _music;
+    private Sounds _sounds;
     private Hints _hints;
     private Opening _opening;
     private int _bound;                                             // the dungeon he goes into
@@ -71,7 +72,7 @@ public sealed class LinkToTheFirstMod : Mod
         Game.Events.Frame.Ended.Subscribe(_ => AfterFrame());
     }
 
-    private ModMenu Menu() => new ModMenu("Link to the First", "Early test 0.20")
+    private ModMenu Menu() => new ModMenu("Link to the First", "Early test 0.21")
         .Text(() => _status)
         .Choice("Scrolling", new[] { "Smooth", "Screen by screen" }, () => ByScreen ? 1 : 0, v => _ctx.Settings.Set("ByScreen", v == 1),
             "Or press L and R together while playing. Smooth follows Link. Screen by screen stays still until he walks off the edge, and plays in 4:3.")
@@ -97,6 +98,7 @@ public sealed class LinkToTheFirstMod : Mod
         .Submenu("Maps", Maps, "X shows the land or the dungeon you are in as it really looks, filling in as you explore.")
         .Submenu("Hints", () => _hints.Menu(), "A chime when a secret is near, and signs on the maps where one is. All off at first.")
         .Submenu("Music", () => _music.Menu(), "Zelda 1's own songs from your ROM, Zelda 3's, or your own sets of music: what plays where, and a player to compare them.")
+        .Submenu("Sound effects", () => _sounds?.Menu() ?? new ModMenu("Sound effects", "").Text("Choose your ROM first."), "Zelda 1's own from your ROM or Zelda 3's, all of them or a kind at a time.")
         .Text("Unzip the ROM first. Then go back and start a NEW game file.");
 
     // ---- The maps
@@ -215,6 +217,7 @@ public sealed class LinkToTheFirstMod : Mod
             _ctx.Log($"Level {level}: {dungeon.RoomCount} rooms");
         }
         _music.Songs = new OriginalMusic(_ctx, rom.Program);
+        _sounds = new Sounds(_ctx, rom.Program, () => Nes);
         _crossing = new Crossing(_ctx, rom, TopPx, (x, y, solid) => Game.World.Tiles.SetOutdoors(_world, x * 16, TopPx + y * 16, 2, 2, solid ? TileBehavior.Solid : TileBehavior.Floor));
         Drops();
         _ctx.Log(Enemies.Place(_ctx, rom, _world, Land, Top));
@@ -399,7 +402,7 @@ public sealed class LinkToTheFirstMod : Mod
         Game.Sound.StopMusic();
         DungeonHere?.Leave();
         Game.Link.Heal(Game.Link.MaxHealth);
-        Out(StartTileX, StartTileY);
+        Out(StartTileX, StartTileY, false);
     }
 
     private Secrets _secrets;
@@ -424,7 +427,7 @@ public sealed class LinkToTheFirstMod : Mod
         do level = level % 8 + 1; while ((have >> level - 1 & 1) == 0);
         _ctx.FileData.Set("Whirled", level);
         foreach (var (at, s) in _waysIn)
-            if (_rom.InsideOf(s) == level) { _crossing.Leave(); Game.Sound.PlayEffect(SoundEffect.Warp); Out(at.Item1, at.Item2 + 1); return; }
+            if (_rom.InsideOf(s) == level) { _crossing.Leave(); Game.Sound.PlayEffect(SoundEffect.Warp); Out(at.Item1, at.Item2 + 1, false); return; }
     }
 
     // What the player chose of the two games' rules.
@@ -608,11 +611,24 @@ public sealed class LinkToTheFirstMod : Mod
         else Lamp.Outside();
     }
 
+    // The sound effects of the game chosen, in this quest only; the sea, and a boss close by.
+    private bool _heard;
+    private void Hear()
+    {
+        int module = (int)Game.World.Module;
+        bool ours = Game.World.ModWorld == _world || UnderOurs;
+        if (module < 5) _heard = false; else if (ours || Game.World.IsPlaying) _heard = ours;       // (on the way in or out it is as it was)
+        bool plays = _heard && module is 7 or 9 or 14 && ours;
+        int roar = plays && UnderOurs ? DungeonHere?.Roar ?? 0 : 0;
+        _sounds?.Update(_heard, plays && !Game.World.IsIndoors && _rom.HearsSea(ScreenAt(Game.Link.X + 8, Game.Link.Y + 12)), roar);
+    }
+
     // Link's feet on a way in: into the cave; at the cave's bottom edge: back out, under the way he took.
     private void AfterFrame()
     {
         Narrow();
         _music.Update();
+        Hear();
         _opening?.Update(_held);
         if (_rom != null)
         {
@@ -695,6 +711,7 @@ public sealed class LinkToTheFirstMod : Mod
         // into a doorway he walks: past it, below, his head alone is in front of it
         if (!stairs && (_held & Buttons.Up) == 0 && !_waysIn.ContainsKey((x / 16, (y + 4) / 16))) return;
         _wait = 60;
+        _sounds.Steps();
         _ctx.FileData.Set("OutX", x / 16);
         _ctx.FileData.Set("OutY", stairs ? (y + 4) / 16 : (y - 6) / 16 + 1);   // under a doorway; on the stairs themselves
         _ctx.FileData.Set("InScreen", screen);
@@ -781,8 +798,9 @@ public sealed class LinkToTheFirstMod : Mod
     }
 
     // Back on the land, facing down all along (else he turns around and walks up while the screen closes, as into a door).
-    private void Out(int x, int y)
+    private void Out(int x, int y, bool steps = true)
     {
+        if (steps) _sounds.Steps();
         _wait = 60;
         _justOut = true;
         _spot = (x, y);

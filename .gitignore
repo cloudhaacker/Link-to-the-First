@@ -9,5 +9,6 @@ obj/
 *.tfmod
 Music/
 Music sets/
+Sounds/
 Save backup/
 settings.json

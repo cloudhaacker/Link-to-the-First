@@ -106,6 +106,23 @@ Files with other names work too if you choose them yourself, one place at a time
 
 **Do you need the Music packs mod?** No. If you do have it, its packs are in the lists by themselves, with nothing to copy.
 
+## Sound effects
+
+Zelda 1's sound effects are made from your ROM, on your computer, the first time you start this version.
+
+| Option | Choices | What it does |
+|---|---|---|
+| **Sound effects** | **With the look** / Zelda 1's / Zelda 3's | With the look: Zelda 1's sounds in the NES look, Zelda 3's in the Zelda 3 look. Or the same ones always. |
+| **Zelda 1's sounds** | Softer / **As loud as its music** / Louder | How loud Zelda 1's sound effects are. |
+| **One kind at a time** | **As the others** / Zelda 1's / Zelda 3's | A choice for one kind: the sword, the things Link uses, Link himself, enemies, things he finds, doors and stairs, the sea and the roars. Each has buttons to listen to both games' sounds. |
+
+With Zelda 1's sounds on:
+
+- Waves are heard along the coast, and a boss is heard from rooms away until it is beaten. Zelda 3 has nothing like it here, so that kind can only be on or off.
+- Steps are heard as Link goes into and out of a cave or a dungeon.
+- What Zelda 1 is silent about is silent: bats' wings, blocks that slide, rocks and arrows that land.
+- Zelda 3's sounds stay for what Zelda 1 does not have, such as the map opening. An octorok's rock sounds like an arrow, because the game uses one sound for both.
+
 ## The rest
 
 | Option | What it does |

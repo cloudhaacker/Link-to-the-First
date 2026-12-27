@@ -52,6 +52,8 @@ public sealed partial class RomReader
     public static uint NesColor(int number) => Nes[number & 63];
 
     /// <summary>What is behind a screen's way in: 1-9 a dungeon, 16 and more a cave, 0 nothing.</summary>
+    /// <summary>The sea is heard on a screen of the land.</summary>
+    public bool HearsSea(int screen) => (_rom[Attributes + screen] & 4) != 0;
     public int InsideOf(int screen) => _rom[Attributes + 0x80 + screen] >> 2;
 
     /// <summary>A screen's 8-pixel tiles, row by row.</summary>

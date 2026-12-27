@@ -190,6 +190,8 @@ public sealed class Dungeon
     public bool HasMap => _dungeon.HasMap;
     public bool HasCompass => _dungeon.HasCompass;
     public int Here => _at;
+    /// <summary>The roar of the boss heard from there (0: none, or it is beaten).</summary>
+    public int Roar => _at < 0 || _ctx.FileData.Get(Key("Boss", _rom.BossRoomOf(Level)), false) ? 0 : _rom.RoarIn(Level, _at);
     public int TriforceRoom => Level == Last ? _rom.BossRoomOf(Last) : Rooms.FirstOrDefault(r => _rom.RoomOf(Level, r).Item == 0x1B, -1);
     /// <summary>A room's walls that a bomb would open.</summary>
     public IEnumerable<Facing> WallsToBomb(int id) => _cellars.Contains(id) || !Rooms.Contains(id) ? Array.Empty<Facing>() : Sides.Where(s => _rom.RoomOf(Level, id).DoorOn(s) == Door.Bombable && !IsUnlocked(id, s));
