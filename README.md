@@ -130,6 +130,10 @@ Attach `mods.log` from the `Mods` folder of your Triforge profile if you can. **
 
 This is a fan project. It is not connected with Nintendo or endorsed by it. The Legend of Zelda and everything in it belong to Nintendo.
 
+## License
+
+The mod's code is under the [MIT license](LICENSE): use it as you like, and keep the credit. That covers this mod only, not Zelda, whose names, art and music in the screenshots are Nintendo's.
+
 ## Building it yourself
 
 The code is in the `src` folder. With the .NET 9 SDK and a built copy of Triforge:
