@@ -191,6 +191,8 @@ public sealed class Dungeon
     public bool HasCompass => _dungeon.HasCompass;
     public int Here => _at;
     public int TriforceRoom => Level == Last ? _rom.BossRoomOf(Last) : Rooms.FirstOrDefault(r => _rom.RoomOf(Level, r).Item == 0x1B, -1);
+    /// <summary>A room's walls that a bomb would open.</summary>
+    public IEnumerable<Facing> WallsToBomb(int id) => _cellars.Contains(id) || !Rooms.Contains(id) ? Array.Empty<Facing>() : Sides.Where(s => _rom.RoomOf(Level, id).DoorOn(s) == Door.Bombable && !IsUnlocked(id, s));
     /// <summary>A way the map may show: seen open.</summary>
     public bool IsWay(int id, Facing side) => Rooms.Contains(id) && !(id == First && side == Facing.Down) && _rom.RoomOf(Level, id).DoorOn(side) switch
     {
@@ -416,12 +418,66 @@ public sealed class Dungeon
     /// <summary>Into the dungeon by its door.</summary>
     public void Enter()
     {
+        Afresh();
+        GoTo(First, 120, Top + 144 - 24);
+    }
+
+    private void Afresh()
+    {
         _beaten.Clear();
         if (_kept is { } part) Game.World.Tiles.ClearPictureInRoom(part, -4096, -4096, 8192 + 512, 8192 + 512);
         _kept = null;
         _from = Facing.Down;
-        GoTo(First, 120, Top + 144 - 24);
     }
+
+    // ---- Going on from where he saved
+
+    /// <summary>The last place he stood in a room (its number, his place in it, the side he came in by), as the game file keeps it;
+    /// empty: the door.</summary>
+    public string Spot { get; private set; } = "";
+    private void KeepSpot(int x, int y)
+    {
+        if (_blockLeft > 0 || _passing > 0 || _ladder.At != null || Game.Link.State != LinkState.Ground || !InCellar && !Fits(_map, x, y - Top)) return;
+        // in a cellar: the ladder he is nearer to
+        if (InCellar) (x, y) = (x < 128 || _rom.CellarOf(Level, _at).IsTreasure ? 48 : 192, Top + 16);
+        Spot = $"{_at:X2} {x} {y - Top} {(_from is { } side ? (int)side : -1)}";
+    }
+
+    // His feet and body on nothing that stops him, nor on stairs.
+    private static bool Fits(byte[] map, int x, int y)
+    {
+        if (x is < 30 or > 210 || y is < 22 or > 122) return false;
+        foreach (int fx in new[] { x + 1, x + 8, x + 14 })
+            foreach (int fy in new[] { y + 9, y + 16, y + 22 })
+            {
+                byte tile = map[fy / 8 * W + fx / 8];
+                if (tile is >= StairsTile and < StairsTile + 4 || RomReader.IsDungeonSolid(tile)) return false;
+            }
+        return true;
+    }
+
+    /// <summary>On from the place kept (<see cref="Spot"/>), or one nearby where he can stand; else from the door. The enemies are back.</summary>
+    public void Resume(string[] spot)
+    {
+        if (spot.Length < 4 || !int.TryParse(spot[0], System.Globalization.NumberStyles.HexNumber, null, out int room) || !_entrances.ContainsKey(room)
+            || !int.TryParse(spot[1], out int x) || !int.TryParse(spot[2], out int y) || !int.TryParse(spot[3], out int side)) { Enter(); return; }
+        Afresh();
+        _from = side is >= 0 and < 4 ? (Facing)side : null;
+        if (!_cellars.Contains(room))
+        {
+            // (a block he pushed is back, a wall he went through is one again)
+            var map = _rom.DungeonMap(_rom.RoomOf(Level, room), s => IsOpen(room, s));
+            var places = new List<(int X, int Y)> { (x, y) };
+            foreach (var s in _from is { } f ? Sides.OrderBy(s => s == f ? 0 : 1).ToArray() : Sides)
+                if (IsWay(room, s) || room == First && s == Facing.Down) places.Add(s switch { Facing.Up => (120, 24), Facing.Down => (120, 118), Facing.Left => (32, 72), _ => (208, 72) });
+            int fit = places.FindIndex(p => Fits(map, p.X, p.Y));
+            if (fit < 0) { Enter(); return; }
+            (x, y) = places[fit];
+        }
+        GoTo(room, x, Top + y);
+        _spared = true;
+    }
+    private bool _spared;
 
     // Link's place there: his top left, in the room's pixels.
     private void GoTo(int id, int x, int y)
@@ -432,6 +488,8 @@ public sealed class Dungeon
         entrance.PlayerX = OriginX(id) + x;
         entrance.PlayerY = OriginY(id) + y;
         Prepare(id);
+        _spared = false;
+        Spot = id == First ? "" : $"{id:X2} {x} {y - Top} {(_from is { } side ? (int)side : -1)}";
         if (!InCellar) _cover = 10;
         Game.World.EnterEntrance(_entrances[id]);
     }
@@ -499,8 +557,10 @@ public sealed class Dungeon
     {
         if (_cover <= 0) return;
         if (Game.World.IsPlaying && !Game.World.IsIndoors && _at < 0) { _cover = 0; return; }
-        for (int x = -256; x <= 256; x += 256) Game.Graphics.DrawScreenInFront(s_dark, x, 0);
+        Hide();
     }
+    /// <summary>A frame of nothing but dark.</summary>
+    public static void Hide() { for (int x = -256; x <= 256; x += 256) Game.Graphics.DrawScreenInFront(s_dark, x, 0); }
     /// <summary>The game loads it anew (a hand took him, a life lost).</summary>
     public void CoverAgain() { if (Game.World.Room is { } r && !_cellarList.Any(c => CellarRoom(c) == r)) _cover = 10; }
     private static readonly ModImage s_dark = Black(256, 224);
@@ -528,6 +588,8 @@ public sealed class Dungeon
         if (_passing > 0 && --_passing == 0 && strict) Walls();
         if (strict && !_arrived) { _arrived = _inside = _strict = true; Arrive(); Refresh(arrived); }
         else if (strict != _strict || (int)room != _livePart && !InCellar) { _strict = strict; Walls(); }
+        if (strict && Game.Memory.flag_is_link_immobilized == 0) KeepSpot(x, y);
+        if (_spared && strict) { _spared = false; Game.Memory.countdown_for_blink = 90; }      // (someone may stand right where he is)
         if (Taken()) return;
         DrawPerson();
         CountEnemies();

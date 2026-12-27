@@ -81,6 +81,29 @@ public abstract class FarMap : ModHdScreen
         p.Fill(new Rectangle((int)x - s / 2, (int)y - s / 2, s, s), Green);
     }
 
+    // What is hidden there: its sign, in a dark rim.
+    protected static void Sign(UiPainter p, Hidden what, float x, float y, float size)
+    {
+        var rows = Hints.Sign(what);
+        int dot = Math.Max(1, (int)Math.Round(size / 11)), left = (int)x - dot * 11 / 2, top = (int)y - dot * 11 / 2, rim = Math.Max(1, dot * 2 / 3);
+        for (int pass = 0; pass < 2; pass++)
+            for (int row = 0; row < rows.Length; row++)
+                for (int col = 0; col < 11; col++)
+                {
+                    char c = rows[row][col];
+                    if (c == '.') continue;
+                    int from = col;
+                    while (col < 10 && (pass == 0 ? rows[row][col + 1] != '.' : rows[row][col + 1] == c)) col++;
+                    var box = new Rectangle(left + from * dot, top + row * dot, (col - from + 1) * dot, dot);
+                    if (pass == 0) box.Inflate(rim, rim);
+                    p.Fill(box, pass == 0 ? new Color(0, 0, 0) : c switch
+                    {
+                        'Y' => new Color(0xFF, 0xE0, 0x50), 'W' => new Color(0xFF, 0xFF, 0xFF), 'B' => new Color(0x48, 0x60, 0xD0), 'L' => new Color(0xB8, 0xD0, 0xFF),
+                        'R' => new Color(0xE8, 0x38, 0x18), 'O' => new Color(0xFF, 0x90, 0x20), _ => new Color(0x70, 0xF0, 0xE0)
+                    });
+                }
+    }
+
     // The engine's own names of the keys: it draws the player's buttons for them.
     protected const string Arrows = "\u2190 \u2192 \u2191 \u2193", Ok = "Enter / A", Back = "Esc / B";
 
@@ -101,6 +124,7 @@ public sealed class LandMapScreen : FarMap
         public Func<int, uint[]> Picture;                    // a screen's, 256 x 176, as it is now
         public Func<int, bool> Seen;
         public Func<int, Place> Inside;                      // what Link found there (null: nothing)
+        public (int S, int X, int Y, Hidden What)[] Hidden = Array.Empty<(int, int, int, Hidden)>();      // to be told of, where he has been
         public LandMap Way;
         public bool Marks, Nes;
         public int At;                                       // the screen Link is on (or whose cave he is in)
@@ -163,6 +187,8 @@ public sealed class LandMapScreen : FarMap
         var found = _is.Marks && _is.Seen(at) ? _is.Inside(at) : null;
         string name = at == _is.At ? "You are here" : !_is.Seen(at) && _is.Way != LandMap.All ? "Not explored yet" : "";
         if (found != null) name += (name == "" ? "" : "  -  ") + found.Name;
+        if (_is.Way != LandMap.Plain)
+            foreach (var hidden in _is.Hidden) if (hidden.S == at) name += (name == "" ? "" : "  -  ") + Hints.Called(hidden.What);
         p.TextCentered(name, p.Width / 2f, p.Height - foot + 10 * S, UiTheme.Text);
         if (_is.Way == LandMap.Plain) p.Hints(24 * S, p.Height - 36 * S, (Back, "Back"));
         else if (IsPlain) p.Hints(24 * S, p.Height - 36 * S, (Arrows, "Look around"), (Back, "Back"));
@@ -202,6 +228,8 @@ public sealed class LandMapScreen : FarMap
         p.Pixels(w, h, _px, _where);
         if (_is.Marks && !plain)
             for (int s = 0; s < Across * Down; s++) if (_is.Seen(s) && _is.Inside(s) is { } place) Mark(p, place, _where.X + (s % 16 + place.X) * _cell.X, _where.Y + (s / 16 + place.Y) * _cell.Y, _cell.Y * 0.42f);
+        if (!plain)
+            foreach (var (s, x, y, what) in _is.Hidden) Sign(p, what, _where.X + (s % 16 + (x + 0.5f) / 16) * _cell.X, _where.Y + (s / 16 + (y + 0.5f) / 11) * _cell.Y, _cell.Y * 0.36f);
         LinkAt(p, _where.X + (_is.At % 16 + _is.Link.X) * _cell.X, _where.Y + (_is.At / 16 + _is.Link.Y) * _cell.Y, _cell.Y * (plain || squares ? 0.3f : 0.17f));
         if (!plain) p.Frame(new Rectangle(_where.X + _col * _cell.X, _where.Y + _row * _cell.Y, _cell.X, _cell.Y), UiTheme.Text, Math.Max(2, (int)(2 * S)));
     }
@@ -239,6 +267,7 @@ public sealed class LandMapScreen : FarMap
         if (_is.Marks)
             for (int s = 0; s < Across * Down; s++)
                 if (_is.Seen(s) && _is.Inside(s) is { } place) Mark(p, place, X((s % 16 + place.X) * ScreenW), Y((s / 16 + place.Y) * ScreenH), 26 * unit);
+        foreach (var (s, x, y, what) in _is.Hidden) Sign(p, what, X(s % 16 * ScreenW + x * 16 + 8), Y(s / 16 * ScreenH + y * 16 + 8), 16 * unit);
         LinkAt(p, X((_is.At % 16 + _is.Link.X) * ScreenW), Y((_is.At / 16 + _is.Link.Y) * ScreenH), 10 * unit);
         p.Frame(new Rectangle((int)X(_col * ScreenW), (int)Y(_row * ScreenH), ScreenW * unit, ScreenH * unit), UiTheme.Text, Math.Max(2, (int)(2 * p.S)));
         p.Clip(null);
@@ -270,7 +299,7 @@ public sealed class LandMapScreen : FarMap
 public sealed class DungeonMapScreen : FarMap
 {
     private readonly Dungeon _dungeon;
-    private readonly bool _pictures, _dark;
+    private readonly bool _pictures, _dark, _hints;
     private readonly int _col, _row, _cols, _rows;
     private readonly int[] _rooms;
     private uint[] _px;
@@ -278,9 +307,10 @@ public sealed class DungeonMapScreen : FarMap
 
     /// <param name="pictures">The rooms themselves (else squares, as in the first game).</param>
     /// <param name="dark">With the compass, the rooms he has not seen too.</param>
-    public DungeonMapScreen(Dungeon dungeon, bool pictures, bool dark)
+    /// <param name="hints">The walls to bomb, in the rooms he has seen.</param>
+    public DungeonMapScreen(Dungeon dungeon, bool pictures, bool dark, bool hints)
     {
-        (_dungeon, _pictures, _dark) = (dungeon, pictures, dark);
+        (_dungeon, _pictures, _dark, _hints) = (dungeon, pictures, dark, hints);
         _rooms = dungeon.Rooms.OrderBy(r => r).ToArray();
         (_col, _row) = (_rooms.Min(r => r % 16), _rooms.Min(r => r / 16));
         (_cols, _rows) = (_rooms.Max(r => r % 16) - _col + 1, _rooms.Max(r => r / 16) - _row + 1);
@@ -344,6 +374,13 @@ public sealed class DungeonMapScreen : FarMap
         float X(int id) => at.X + (id % 16 - _col + 0.5f) * cw * fine;
         float Y(int id) => at.Y + (id / 16 - _row + 0.5f) * ch * fine;
         if (_dungeon.HasCompass && _dungeon.TriforceRoom is >= 0 and var goal && !_dungeon.IsWon) Triforce(p, X(goal), Y(goal), ch * fine * 0.5f);
+        if (_hints)
+            foreach (int id in _rooms.Where(_dungeon.WasIn))
+                foreach (var side in _dungeon.WallsToBomb(id))
+                {
+                    var (sx, sy) = Ways.Speed(side, 1);
+                    Sign(p, Hidden.Bomb, X(id) + sx * cw * fine * 0.5f, Y(id) + sy * ch * fine * 0.5f, ch * fine * 0.24f);     // (on the wall itself: the two rooms' is one)
+                }
         if (_dungeon.Here is >= 0 and var here)
         {
             var (lx, ly) = _dungeon.LinkIn;

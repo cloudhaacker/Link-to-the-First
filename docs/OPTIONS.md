@@ -22,6 +22,7 @@ For the most classic experience: **Screen by screen**, **NES**, **Flat** light a
 
 | Option | Choices | What it does |
 |---|---|---|
+| **A loaded game goes on** | **Where you saved** / At the first screen, as in Zelda 1 | Where you saved: on the land, in a cave, or in the same room of a dungeon, with its enemies back. Losing a life still takes you to the dungeon's door or the first screen, as in Zelda 1. |
 | **Sword beam** | **Zelda 1** / Zelda 3 | Zelda 1: with all your hearts full, every sword throws a beam. Zelda 3: only the Master Sword does. You keep the spin attack either way. |
 | **Magic meter** | **Hidden** / Shown | Zelda 1 has no magic, so nothing here uses it. |
 | **Dark rooms** | **Until the candle burns** / Never | Some dungeon rooms are dark until you light your candle in them. Never turns that off, from the next room on. |
@@ -50,6 +51,18 @@ X opens the map: the land when you are outside, the dungeon when you are in one.
 | **Mark what you found** | **On** / Off | Marks the dungeons, shops and caves you have been in. |
 | **Dungeons** | **The rooms themselves** / Squares, as in Zelda 1 | How the rooms you have visited look. The dungeon's map adds a square for each of the others. |
 | **The compass** | **Shows the other rooms too** / Only the Triforce | With both the map and the compass, the rooms you have not visited show too, darkened. The compass marks the goal either way. |
+
+## Hints
+
+All three are off at first. They can be mixed as you like. The idea came from [@EliParker28](https://www.youtube.com/@EliParker28) on YouTube.
+
+| Option | What it does |
+|---|---|
+| **A chime when a secret is near** | A chime, and a sparkle around Link, on a screen or in a dungeon room that hides something you have not opened. It does not say where, and it tells you once for each visit. |
+| **Secrets on the map** | A sign on the spot itself, only where you have been, and gone once it is open. The plain grey map shows none. |
+| **Only what you can open now** | For both hints above. On: nothing about bombs, the candle, the bracelet or the recorder until you have found them. Off: everything, so you know where to come back to. |
+
+The signs: a **bomb** for a wall, a **flame** for a bush, an **arrow** for a rock or a grave to push, a **!** for a statue to touch, a **note** for a place to play the recorder. In the dungeons, the walls you can bomb are marked.
 
 ## Music
 

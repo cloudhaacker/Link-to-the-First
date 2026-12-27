@@ -6,7 +6,7 @@
 
 <p align="center">
   <b>The original NES Zelda quest, played inside the <a href="https://github.com/Lejiww/Triforge">Triforge</a> engine from your own ROM.</b><br>
-  Early test 0.18.1
+  Early test 0.20.0
 </p>
 
 <p align="center">
@@ -53,8 +53,10 @@ Give the mod a profile of its own if you also play Zelda 3 in Triforge.
 - Switch between them at any time while playing
 
 **Comforts**
+- A saved game goes on where you saved it, or at the first screen as in the original
 - Smooth scrolling, or screen by screen as in 1986
 - Live maps of the land and the dungeons that fill in as you explore
+- Hints for hidden walls, bushes and rocks, if you want them: a chime when one is near, signs on the map, or only what you can open now
 - Lamp light in caves and dungeons, and dark rooms that need your candle
 - Zelda 1 or Zelda 3 rules for the sword beam
 
@@ -100,7 +102,6 @@ If you use the Music packs mod, its packs show up in the list by themselves. [Mo
 ## What is planned
 
 - The second quest. The ending invites you to it, as the original does, but for now it puts you back at the start with everything you have.
-- Going on from where you saved
 - A choose-your-file screen in Zelda 1's look
 - Zelda 1's sound effects
 - Falling rocks and Zoras
@@ -126,6 +127,7 @@ Attach `mods.log` from the `Mods` folder of your Triforge profile if you can. **
 
 - **cloudhaacker**: the ideas, the design and the testing
 - **Claude, Anthropic's AI**: all of the code
+- **[@EliParker28](https://www.youtube.com/@EliParker28)** on YouTube: the idea for the hints
 - **[Lejiww](https://github.com/Lejiww)**: Triforge, the engine it runs on
 
 This is a fan project. It is not connected with Nintendo or endorsed by it. The Legend of Zelda and everything in it belong to Nintendo.

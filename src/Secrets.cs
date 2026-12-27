@@ -37,6 +37,19 @@ public sealed class Secrets
     }
 
     public int Count => _spots.Count;
+    /// <summary>What is still hidden: the screen, the square, and what opens it.</summary>
+    public IEnumerable<(int S, int X, int Y, Hidden What)> StillHidden()
+    {
+        foreach (var (s, x, y, square) in _spots)
+            if (!IsOpen(s)) yield return (s, x, y, square switch { Wall => Hidden.Bomb, Tree => Hidden.Burn, Grave => Hidden.Grave, _ => Hidden.Rock });
+        foreach (int s in s_statues)
+        {
+            var (x, y) = StatueOver(s);
+            if (s == 0x24 ? !_ctx.FileData.Get("Bracelet", false) : _rom.InsideOf(s) != 0 && _rom.HidesInFirstQuest(s) && !IsOpen(s)) yield return (s, x, y, Hidden.Statue);
+        }
+        if (!IsOpen(Pond)) { var (x, y) = _rom.StairsOf(Pond); yield return (Pond, x, y, Hidden.Recorder); }
+    }
+    private static readonly int[] s_statues = { 0x0B, 0x1C, 0x22, 0x24, 0x34, 0x3D, 0x4E };
     /// <summary>The screens whose hidden way this game file has opened.</summary>
     public int Uncovered => Entries(Opened).Select(e => e.S).Distinct().Count(s => _rom.InsideOf(s) != 0);
 

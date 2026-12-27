@@ -57,7 +57,12 @@ public sealed class Classic
         void Shot(AncillaId id, Action<Ancilla, int> draw) => _looks.Add((Game.Ancillas[id], new Drawn((a, p) => { if (a is Ancilla x) draw(x, p); })));
         Shot(AncillaId.Arrow, Arrow);
         Shot(AncillaId.ArrowInTheWall, Arrow);
-        Shot(AncillaId.SwordBeam, (a, p) => Sword(a.X, a.Y, a.Facing, Clock >> 1 & 3, p));
+        // (its place is the middle of a circle that the other game's beam goes round; here a sword, on from the one in his hand)
+        Shot(AncillaId.SwordBeam, (a, p) =>
+        {
+            var (dx, dy) = Ways.Speed(a.Facing, 8);
+            Sword(a.X - 8 + dx + (a.Facing == Facing.Up ? -1 : a.Facing == Facing.Down ? 1 : 0), a.Y - (a.Facing is Facing.Left or Facing.Right ? 3 : 8) + dy, a.Facing, Clock >> 1 & 3, p);
+        });
         Shot(AncillaId.LampFlame, (a, p) => Game.Graphics.DrawWorld(Pair(0x5C, 2, false), 0, a.X, a.Y - 4, p, (Clock >> 2 & 1) != 0));
         Shot(AncillaId.Boomerang, (a, p) =>
         {
@@ -173,6 +178,8 @@ public sealed class Classic
         int module = (int)Game.World.Module;
         link.IsHidden = true;
         if (module is not (7 or 9 or 0x0B or 0x0E or 0x0F or 0x10 or 0x11 or 0x12 or 0x13 or 0x15)) return;
+        // the game counts the time he can't be hurt as it draws him, which it does not here
+        if (module is 7 or 9 && Game.Memory.submodule_index == 0 && Game.Memory.countdown_for_blink > 0) Game.Memory.countdown_for_blink--;
         if (link.IsCapeOn || link.Blinking > 0 && (Clock & 2) != 0 && module != 0x12) return;
         var way = link.Facing;
         int x = link.X, y = link.Y + 8 - link.Z, sword = Game.Items[Equipment.Sword].Level;

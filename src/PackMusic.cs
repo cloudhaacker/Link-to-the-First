@@ -38,6 +38,7 @@ public sealed class PackMusic
             Directory.CreateDirectory(Path.GetDirectoryName(_silence));
             NesPlayer.Save(_silence, new short[NesPlayer.Rate]);
         }
+        Game.Events.Game.StateLoaded.Subscribe(_ => _put = true);
         Game.Sound.Recordings = track => PlaceOf(track) is { } p && Chosen(p.Key) is var n and > 0 ? new[] { n } : Array.Empty<int>();
     }
 
@@ -141,6 +142,10 @@ public sealed class PackMusic
         catch (Exception e) { _ctx.LogWarning("The other mods' sounds stay on in the Music menu: " + e.Message); }
     }
 
+    // A state was put back (an autosave, as the game starts): the song it had is only known by its number, not asked for again. What was
+    // asked for last may have been to play it lower or louder.
+    private bool _put;
+
     private void Choose()
     {
         if (Game.Sound.MusicPackFilePlaying is { } file && NumberOf(file) >= 0) _playing = file;
@@ -151,7 +156,7 @@ public sealed class PackMusic
             var (want, loop) = SongFor(p);
             if (_set.TryGetValue(track, out string there) ? there == want : want == null) continue;
             _set[track] = want;
-            bool now = Game.Sound.LastMusic == track;
+            bool now = Game.Sound.LastMusic == track || _put && Game.Memory.music_unk1 == (byte)track;
             Game.Sound.ResetMusic(track);                    // (playing now: the other game's starts at once)
             if (want == null) continue;
             Game.Sound.ReplaceMusic(track, want, loop);
@@ -159,6 +164,7 @@ public sealed class PackMusic
             Game.Memory.last_music_control = 0;              // (asked for the song it already plays, the game does nothing)
             Game.Sound.PlayMusic(track);
         }
+        _put = false;
     }
 
     private static readonly Regex s_number = new(@"^(.*?)(\d+)(\.\w+)$");
