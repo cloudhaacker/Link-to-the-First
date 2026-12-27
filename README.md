@@ -132,6 +132,6 @@ This is a fan project. It is not connected with Nintendo or endorsed by it. The 
 
 ## Building it yourself
 
-With the .NET 9 SDK and a built copy of Triforge:
+The code is in the `src` folder. With the .NET 9 SDK and a built copy of Triforge:
 
-    dotnet build -c Release -p:TriforgeDir=<the folder that holds Triforge.Api.dll>
+    dotnet build src -c Release -p:TriforgeDir=<the folder that holds Triforge.Api.dll>
