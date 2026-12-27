@@ -1,0 +1,13 @@
+bin/
+obj/
+.triforge/
+*.nes
+*.sfc
+*.smc
+*.wav
+*.pcm
+*.tfmod
+Music/
+Music sets/
+Save backup/
+settings.json

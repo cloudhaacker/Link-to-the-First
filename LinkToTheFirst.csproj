@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Built with: dotnet build -c Release -p:TriforgeDir=<the folder that holds Triforge.Api.dll> -->
+  <PropertyGroup>
+    <TargetFramework>net9.0</TargetFramework>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyVersion>0.18.1.0</AssemblyVersion>
+    <GenerateDependencyFile>false</GenerateDependencyFile>
+    <DebugType>none</DebugType>
+    <PathMap>$(MSBuildProjectDirectory)=/_/LinkToTheFirst</PathMap>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="$(TriforgeDir)/Triforge.Api.dll" Private="false" />
+    <Reference Include="$(TriforgeDir)/Triforge.Presentation.dll" Private="false" />
+    <Reference Include="$(TriforgeDir)/MonoGame.Framework.dll" Private="false" />
+    <Using Include="Triforge.Api.Game" Alias="Game" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,793 @@
+using Triforge.Api;
+
+namespace LinkToTheFirst;
+
+/// <summary>
+/// Turns the player's own NES cartridge file into a world to walk in. The whole overworld, its caves and
+/// the first six dungeons, in its own look or in Zelda 3's. Idea, design and tests: cloudhaacker. Code: Claude (AI).
+/// </summary>
+public sealed class LinkToTheFirstMod : Mod
+{
+    public override string Id => "LinkToTheFirst";
+    public override string Name => "Link to the First";
+    public override Version Version => new(0, 18, 1);
+    public override string Author => "cloudhaacker, Claude AI";
+    public override string Description => "The first quest, played in Triforge from your own NES ROM. Contains no game data: you choose your own file. Early test. Ideas, design and testing by cloudhaacker. Code by Claude, Anthropic's AI.";
+    public override string Website => "https://github.com/cloudhaacker/Link-to-the-First";
+    public override void LoadServer(ModServer server) { }
+
+    private const string Kept = "my-rom.nes";
+    private static readonly WorldCell Land = new(0, 0);
+    private const int CaveDoorX = 7, CaveDoorY = 11;     // where Link arrives in the cave
+    // Every map lies 3 tiles under its area's top: the status bar's height, so that a whole screen shows under it.
+    private const int Top = 3, TopPx = Top * 16, LandH = RomReader.Down * 11 + Top + 1;
+
+    private ModContext _ctx;
+    private ModWorld _world;
+    private RomReader _rom;
+    private readonly Dictionary<(int, int), int> _waysIn = new();   // tile of the land -> its screen
+    private int _wait;
+    private CaveScene _caves;
+    private PackMusic _music;
+    private Opening _opening;
+    private int _bound;                                             // the dungeon he goes into
+    private EntranceId _caveDoor;
+    private Buttons _held;
+    private int _both;
+    private bool _quiet;
+    private bool _justOut, _shaped;
+    private string _status = "No ROM chosen yet.";
+
+    public override void Load(ModContext ctx)
+    {
+        _ctx = ctx;
+        if (OldName.Take(ctx)) { ctx.AddStartupScreen(OldName.Screen); return; }
+        _world = ctx.CreateWorld("Overworld");
+        _world.Name = "Imported world";
+        _world.IsOutdoors = true;
+        // a new world is laid out as the game's own, with its areas of 2 x 2 cells: each cell apart first
+        for (int cell = 0; cell < 64; cell++)
+            _world.SetSmall(WorldCell.At(cell));
+        _world.SetArea(Land, 8, 3);
+        _world.SetTileSize(Land, RomReader.Across * 16, LandH);
+        _world.SetLookFrom(Land, AreaId.LinksHouse);
+
+        string file = File.Exists(ctx.PathOf(Kept)) ? ctx.PathOf(Kept) : Directory.GetFiles(ctx.Folder, "*.nes").FirstOrDefault();
+        _music = new PackMusic(ctx, () => DungeonHere?.Level ?? _bound);
+        if (file != null) Import(File.ReadAllBytes(file));
+        if (_rom == null) ctx.AddStartupScreen(Menu);
+        ctx.AddMenu("Your NES ROM", Menu);
+        _world.SetMusic(Land, MusicTrack.LightWorld);
+        // (its place is the other game's woods, which has a song of its own wherever it is asked)
+        Game.Sound.OverworldMusic = song => Game.World.ModWorld == _world ? MusicTrack.LightWorld : song;
+        Game.Events.Input.Read.Subscribe(e => { if (DungeonSprites.SwordStopped > 0) { DungeonSprites.SwordStopped--; e.Held &= ~Buttons.B; } _held = e.Held; if (UnderOurs) e.Held &= ~Buttons.X; });
+        Game.Events.World.MapOpening.Subscribe(e => { if (_rom != null && e.World == _world) { e.Cancel = true; OpenMap(null); } });
+        Game.Events.Frame.Ended.Subscribe(_ => AfterFrame());
+    }
+
+    private ModMenu Menu() => new ModMenu("Link to the First", "Early test 0.18")
+        .Text(() => _status)
+        .Choice("Scrolling", new[] { "Smooth", "Screen by screen" }, () => ByScreen ? 1 : 0, v => _ctx.Settings.Set("ByScreen", v == 1),
+            "Or press L and R together while playing. Smooth follows Link. Screen by screen stays still until he walks off the edge, and plays in 4:3.")
+        .Choice("Look", new[] { "Zelda 3", "NES" }, () => Nes ? 1 : 0, v => _ctx.Settings.Set("Nes", v == 1),
+            "Or hold L and R together for a second while playing. Zelda 3 draws the land, the dungeons and everyone in them with what Triforge's own game has. NES is the classic look: your ROM's own graphics for all of it, Link, the enemies and the opening too.")
+        .Choice("Opening", new[] { "Zelda 1's", "Only the mod's name" }, () => _ctx.Settings.Get("Opening", true) ? 0 : 1, v => _ctx.Settings.Set("Opening", v == 0),
+            "Zelda 1's title, story and treasures, run from your ROM and drawn in the look chosen above. Start goes on to the game files.")
+        .Button("Choose your NES ROM (.nes)", () => Game.Ui.Files.Choose("Your NES ROM", new[] { ".nes" }, (name, bytes) =>
+        {
+            if (_rom != null) { _status = "A ROM is already in use. To change it, delete my-rom.nes in the mod's folder, then restart."; return; }
+            if (Import(bytes)) File.WriteAllBytes(_ctx.PathOf(Kept), bytes);
+        }), "It is copied into this mod's folder on your computer, and nowhere else.")
+        .Choice("Sword beam", new[] { "Zelda 1", "Zelda 3" }, () => Beam ? 0 : 1, v => _ctx.Settings.Set("SwordBeam", v == 0),
+            "Zelda 1: with all hearts full every sword throws its beam. Zelda 3: only the Master Sword does. The spin attack stays either way.")
+        .Choice("Magic meter", new[] { "Hidden", "Shown" }, () => _ctx.Settings.Get("MagicMeter", false) ? 1 : 0, v => _ctx.Settings.Set("MagicMeter", v == 1),
+            "Zelda 1 has no magic, so nothing here uses it.")
+        .Choice("Dark rooms", new[] { "Until the candle burns", "Never" }, () => _ctx.Settings.Get("DarkRooms", true) ? 0 : 1, v => _ctx.Settings.Set("DarkRooms", v == 0),
+            "In Zelda 1 some dungeon rooms are dark until you light the candle there. Shows from the next room on.")
+        .Choice("Light indoors", new[] { "Lamp light", "As dark as the night", "Dark rooms only", "Flat, as in Zelda 1" }, () => _ctx.Settings.Get("Light", 0), v => _ctx.Settings.Set("Light", v),
+            "Lamp light: caves and dungeons are dim, and Link, his candle and the fires light them as they do outside at night. Rain, snow and fog stay outside in any case.")
+        .Submenu("Maps", Maps, "X shows the land or the dungeon you are in as it really looks, filling in as you explore.")
+        .Submenu("Music", () => _music.Menu(), "Zelda 1's own songs from your ROM, Zelda 3's, or your own sets of music: what plays where, and a player to compare them.")
+        .Button("Take back Zelda 3's achievements", () => _status = _feats == null ? "Choose your ROM first." : _feats.TakeBack(),
+            "Before 0.16, this quest could earn Zelda 3's achievements by mistake. This takes them all back in the game file you are playing. Ours stay.", () => _feats?.Mistaken() > 0)
+        .Button("Save the sprite sheets", () => _status = _rom == null ? "Choose your ROM first." : SpriteSheets.Save(_ctx, _rom),
+            "Two pictures, made on your computer from your own files: everyone in Zelda 1 beside the nearest in Zelda 3, and everyone in Zelda 3.")
+        .Text("Unzip the ROM first. Then go back and start a NEW game file.");
+
+    // ---- The maps
+
+    private ModMenu Maps() => new ModMenu("Maps", "What X shows")
+        .Choice("The land", new[] { "Fills in as you explore", "All of it", "Squares, filling in", "Plain grey, as in Zelda 1" }, () => (int)LandWay, v => _ctx.Settings.Set("LandMap", v),
+            "Fills in as you explore: the real land, seen from far away, once you have been there. Squares: a square lights up for each screen you have been on. Plain grey: only Link's place, which is all Zelda 1 shows.")
+        .Toggle("Mark what you found", () => _ctx.Settings.Get("MapMarks", true), v => _ctx.Settings.Set("MapMarks", v),
+            "The numbers of the dungeons, the shops and the caves you have been in.")
+        .Choice("Dungeons", new[] { "The rooms themselves", "Squares, as in Zelda 1" }, () => _ctx.Settings.Get("RoomMap", true) ? 0 : 1, v => _ctx.Settings.Set("RoomMap", v == 0),
+            "The rooms you have been in. The dungeon's map adds a square for each of the others.")
+        .Choice("The compass", new[] { "Shows the other rooms too", "Only the Triforce" }, () => _ctx.Settings.Get("CompassRooms", true) ? 0 : 1, v => _ctx.Settings.Set("CompassRooms", v == 0),
+            "With the map and the compass, the rooms you have not been in show too, dark until you go there. The compass marks the Triforce either way.")
+        .Text("Rooms and land you explored before version 0.14 show once you go there again.");
+
+    private LandMap LandWay => (LandMap)Math.Clamp(_ctx.Settings.Get("LandMap", 0), 0, 3);
+    private bool UnderOurs => _rom != null && Game.World.IsIndoors && Interiors.IsOurs(Game.World.Room);
+    private bool InCave => UnderOurs && DungeonHere == null;
+
+    // Which screens a game file has seen, and gone inside: a sign for every four of them.
+    private bool Has(string key, int screen) => _ctx.FileData.Get(key, "") is { Length: 32 } all && (Convert.ToInt32(all[screen / 4].ToString(), 16) >> screen % 4 & 1) != 0;
+    private void Note(string key, int screen)
+    {
+        if (Has(key, screen)) return;
+        var all = (_ctx.FileData.Get(key, "") is { Length: 32 } was ? was : new string('0', 32)).ToCharArray();
+        all[screen / 4] = (Convert.ToInt32(all[screen / 4].ToString(), 16) | 1 << screen % 4).ToString("X")[0];
+        _ctx.FileData.Set(key, new string(all));
+    }
+
+    private void OpenMap(Dungeon dungeon)
+    {
+        Game.Sound.PlayEffect(SoundEffect.MapOpen);
+        if (dungeon != null)
+        {
+            Game.Ui.Screens.Open(new DungeonMapScreen(dungeon, _ctx.Settings.Get("RoomMap", true), _ctx.Settings.Get("CompassRooms", true)));
+            return;
+        }
+        bool cave = InCave, nes = Nes;
+        int at = cave ? _ctx.FileData.Get("InScreen", _rom.StartScreen) : ScreenAt(Game.Link.X + 8, Game.Link.Y + 12);
+        int x = cave ? _ctx.FileData.Get("OutX", 0) * 16 + 8 : Game.Link.X + 8, y = (cave ? _ctx.FileData.Get("OutY", Top) * 16 - 8 : Game.Link.Y + 12) - TopPx;
+        Game.Ui.Screens.Open(new LandMapScreen(new LandMapScreen.Source
+        {
+            Picture = s => nes ? _rom.Draw(_rom.Screen(s), s) : _look.Draw(s),
+            Seen = s => Has("LandSeen", s),
+            Inside = Found,
+            Way = LandWay, Marks = _ctx.Settings.Get("MapMarks", true), Nes = nes, At = at,
+            Link = (Math.Clamp(x / 256f - at % 16, 0.03f, 0.97f), Math.Clamp(y / 176f - at / 16, 0.03f, 0.97f))
+        }));
+    }
+
+    private LandMapScreen.Place Found(int s)
+    {
+        int inside = _rom.InsideOf(s);
+        if (!Has("LandIn", s) && !(_dungeons.TryGetValue(inside, out var d) && d.WasIn(d.First))) return null;
+        float x = 0.5f, y = 0.5f;
+        foreach (var ((tx, ty), of) in _waysIn) if (of == s) { (x, y) = ((tx % 16 + 0.5f) / 16, (ty - Top - s / 16 * 11 + 0.5f) / 11); break; }
+        if (inside is > 0 and < 10) return new($"Level-{inside}", inside, false, x, y);
+        if (inside < 16) return null;
+        var (name, shop) = CaveScene.Called(_rom.CaveOf(inside - 16));
+        return new(name, 0, shop, x, y);
+    }
+
+    // X under a roof is ours: in a cave the other game would show the map of a dungeon.
+    private bool _mapHeld;
+    private void MapInside()
+    {
+        bool x = (_held & Buttons.X) != 0;
+        if (x && !_mapHeld && UnderOurs && Game.World.IsPlaying) OpenMap(DungeonHere);
+        _mapHeld = x;
+    }
+
+    private bool ByScreen => _ctx.Settings.Get("ByScreen", false);
+
+    private bool Import(byte[] bytes)
+    {
+        var rom = RomReader.Open(bytes, out string problem);
+        if (rom == null)
+        {
+            _status = problem;
+            _ctx.LogWarning(problem);
+            return false;
+        }
+        _look = new Look(rom);
+        Lay();
+        // dark and solid all around the maps
+        Dark(Land, 0, 0, 4096, TopPx);
+        Dark(Land, 0, TopPx + RomReader.Down * RomReader.ScreenH, 4096, 1536 - TopPx - RomReader.Down * RomReader.ScreenH);
+        for (int s = 0; s < 128; s++)
+        {
+            if (s % 16 == 0) _ctx.Progress("The overworld", s, 128);
+            var map = rom.Screen(s);
+            int sx = s % 16, sy = s / 16;
+            Walls(rom, Land, sx * RomReader.ScreenW, TopPx + sy * RomReader.ScreenH, map);
+            for (int y = 0; y < 11; y++)
+                for (int x = 0; x < 16; x++)
+                    if (IsWayIn(map, x, y) && rom.InsideOf(s) != 0)
+                    {
+                        _waysIn[(sx * 16 + x, Top + sy * 11 + y)] = s;
+                        Game.World.Tiles.SetOutdoors(_world, (sx * 16 + x) * 16, (Top + sy * 11 + y) * 16, 2, 2, TileBehavior.Floor);
+                    }
+        }
+        var inside = rom.Cave();
+        Interiors.Make(Interiors.Cave, (x, y) => rom.IsSolid(inside[y * RomReader.TilesW + x]));
+        _caves = new CaveScene(_ctx, rom, Game.World.Rooms.WorldX(Interiors.Cave, 0), Game.World.Rooms.WorldY(Interiors.Cave, 0) + Interiors.Top);
+
+        var foes = new DungeonSprites(_ctx, rom);
+        DungeonSprites.Classic = _classic = new Classic(rom);
+        _recorder = _ctx.RegisterItem(new Recorder(() => foes.Item(0x05, Nes), Played));
+        foes.Wave.Burns = () => _ctx.FileData.Get("Book", false);
+        _rod = _ctx.RegisterItem(new MagicRod(() => foes.Item(0x10, Nes), foes.Wave));
+        foreach (int level in new[] { 1, 2, 3, 4, 5, 6, 7, 8, 9 })
+        {
+            var dungeon = _dungeons[level] = new Dungeon(_ctx, rom, level, foes, () => Out(_ctx.FileData.Get("OutX", StartTileX), _ctx.FileData.Get("OutY", StartTileY)));
+            (dungeon.Recorder, dungeon.Rod, dungeon.PlayOver) = (_recorder, _rod, _music.PlayOver);
+            (dungeon.Nearly, dungeon.Freed, dungeon.KingSong, dungeon.FreeSong) = (GetReady, TheEnd, () => Own(OriginalMusic.Ganon), () => Own(OriginalMusic.Triforce));
+            _ctx.Log($"Level {level}: {dungeon.RoomCount} rooms");
+        }
+        _music.Songs = new OriginalMusic(_ctx, rom.Program);
+        _crossing = new Crossing(_ctx, rom, TopPx, (x, y, solid) => Game.World.Tiles.SetOutdoors(_world, x * 16, TopPx + y * 16, 2, 2, solid ? TileBehavior.Solid : TileBehavior.Floor));
+        Drops();
+        _ctx.Log(Enemies.Place(_ctx, rom, _world, Land, Top));
+        Enemies.Follow(_world);
+        _secrets = new Secrets(_ctx, rom, TopPx, Changed, PieceOf);
+        _feats = new Feats(_ctx, rom, foes, _dungeons, _secrets, _recorder, _rod, IsOurs);
+        foreach (var d in _dungeons.Values) d.Feats = _feats;
+        Game.Events.Player.Damaged.Subscribe(_ => DungeonHere?.Hurt());
+        // what a sword throws strikes as hard as that sword, as in the first game: the engine gives it the first one's strength
+        Game.Events.Sprites.Damaging.Subscribe(e =>
+        {
+            int sword = Game.Items[Equipment.Sword].Level;
+            if (e.Sprite?.ModType is Ganon) { if (!e.BySword) { e.Cancel = true; return; } }        // (nothing else hurts him; what beats him is his own affair)
+            if (e.BySword && e.Amount == 2 && sword >= 2 && (UnderOurs || Game.World.ModWorld == _world)) e.Amount = sword == 2 ? 4 : 8;
+            if (e.Sprite?.ModType is Ganon) e.Amount = Math.Min(e.Amount, Math.Max(0, e.Sprite.Health - 1));
+        });
+        _opening = new Opening(_ctx, rom, _music, () => Nes);
+        Game.Story.NewFile.StartOutdoors(_world, Land, rom.StartScreen % 16 * 16 + rom.StartX, Top + rom.StartScreen / 16 * 11 + rom.StartY);
+        Game.Story.SetRule(StoryRule.Rain, () => false);     // the other game's first night
+        // its first night, for whatever follows its story's step (a mod's sky, its music): the days after it
+        Game.Story.WorldStepRule = () => StoryProgress.ZeldaRescued;
+        Game.Story.SetRule(StoryRule.SpawnMenu, () => false);
+        Game.Story.SetRule(StoryRule.Intro, () => false);     // nor its Link asleep in the first room he enters
+        Game.Story.SetRule(StoryRule.Equipment, () => true);  // its sword and shield, held back until its uncle gives them
+        // dying, or leaving, saves: before its own story has begun the other game loads the file again as it was, and what
+        // Link had found was lost while the caves stayed empty
+        Game.Story.SetRule(StoryRule.SaveOnDeath, () => true);
+        Game.Story.NewFile.Hearts = 3;
+        Game.Story.NewFile.SetEquipment(Equipment.Shield, 1);
+        _rom = rom;
+        _caveDoor = Game.World.Entrances.Add(Interiors.Cave, CaveDoorX, CaveDoorY, null, MusicTrack.Cave);
+        _status = "Your ROM is imported.";
+        _ctx.Log($"Imported: 128 screens, {_waysIn.Count} tiles that lead inside, {_secrets.Count} hidden ways");
+        return true;
+    }
+
+    // The game's own tiles of the land: under the NES look's pictures plain ground, so nothing of the other game shows its
+    // effects there; in the Zelda 3 look what each square shows. What stops Link is the same for both (Walls).
+    private void Lay()
+    {
+        _laidNes = Nes;
+        _world.Fill(Land, 0, 0, 256, 96, (int)OverworldTile.Grass);
+        if (_laidNes) return;
+        for (int y = 0; y < RomReader.Down * 11; y++)
+            for (int x = 0; x < RomReader.Across * 16; x++)
+            {
+                int tile = _look.TileOf(x, y);
+                _world.SetTile(Land, x, Top + y, tile >= 0 ? tile : _look.Under(x, y));
+            }
+    }
+
+    private bool Nes => _ctx.Settings.Get("Nes", false);
+
+    // The other look chosen: the pictures around go, and the land is loaded again under Link.
+    private void Relook()
+    {
+        foreach (int s in _there) Unshow(s);
+        _there.Clear();
+        _around = -1;
+        Lay();
+        if (Game.World.IsIndoors) return;
+        _wait = 60;
+        _justOut = true;
+        Game.World.ModWorlds.Warp(_world, _world.AddExit(Land, (Game.Link.X + 8) / 16, (Game.Link.Y + 12) / 16), Facing.Up);   // (without the walk down out of a door)
+    }
+
+    /// <summary>What the mod keeps in the game file is written as it changes.</summary>
+    public override void OnSaving(ModFileData data)
+    {
+        DungeonHere?.CountKeys();
+    }
+
+    // ---- The end
+
+    private Task<NesConsole> _end;
+    // One of the first game's songs, where its own play.
+    private string Own(int song) => _music.IsFirst("D9") ? _music.Songs.PathOf(song) : null;
+
+    // Its console takes a moment to get there: begun as he comes to Ganon's room or Zelda's.
+    private void GetReady()
+    {
+        if (_end != null) return;
+        int ring = Math.Min(2, Game.Items[Equipment.Armor].Level);
+        var program = _rom.Program;
+        _end = Task.Run(() => { try { return Ending.Prepare(program, ring); } catch (Exception) { return null; } });
+    }
+
+    private void TheEnd()
+    {
+        GetReady();
+        var console = _end.Result;
+        _end = null;
+        if (console == null) { _ctx.LogWarning("The end could not be run from this file."); Ended(); return; }
+        Game.Ui.Screens.Open(new Ending(console, _rom.Program, _opening?.Art, Nes, () => { if (_music.Songs is { Ready: true }) _music.PlayOver(_music.Songs.PathOf(OriginalMusic.End)); }, Ended));
+    }
+
+    // Out again where the quest began, with all he has.
+    private void Ended()
+    {
+        Game.Sound.StopMusic();
+        DungeonHere?.Leave();
+        Game.Link.Heal(Game.Link.MaxHealth);
+        Out(StartTileX, StartTileY);
+    }
+
+    private Secrets _secrets;
+    private Crossing _crossing;
+    private Recorder _recorder;
+    private MagicRod _rod;
+
+    // The recorder on the land: to the door of a dungeon whose piece of the Triforce he has, the next one's each time.
+    private int _whirl;
+    private void Played()
+    {
+        if (Game.World.IsIndoors || Game.World.ModWorld != _world || _crossing.Sails) return;
+        if (_secrets.Played(ScreenAt(Game.Link.X + 8, Game.Link.Y + 12))) return;
+        int have = _ctx.FileData.Get("Triforce", 0);
+        if (have != 0) _whirl = 100;
+    }
+
+    private void Whirl()
+    {
+        if (_whirl == 0 || --_whirl > 0) return;
+        int have = _ctx.FileData.Get("Triforce", 0), level = _ctx.FileData.Get("Whirled", 0);
+        do level = level % 8 + 1; while ((have >> level - 1 & 1) == 0);
+        _ctx.FileData.Set("Whirled", level);
+        foreach (var (at, s) in _waysIn)
+            if (_rom.InsideOf(s) == level) { _crossing.Leave(); Game.Sound.PlayEffect(SoundEffect.Warp); Out(at.Item1, at.Item2 + 1); return; }
+    }
+
+    // What the player chose of the two games' rules.
+    private bool _hiddenMeter;
+    private void Rules()
+    {
+        Game.Items.Functions.SwordBeamFrom = Beam ? 1 : null;
+        Game.Items.Functions.BombCapacity = Dungeon.Carries(_ctx);
+        Dungeon.DarkRooms = _ctx.Settings.Get("DarkRooms", true);
+        Lamp.Chosen = (Lamp.Way)Math.Clamp(_ctx.Settings.Get("Light", 0), 0, 3);
+        Art.Nes = Nes;
+        _classic.Update(Nes);
+        _rod.Update();
+        bool hide = !_ctx.Settings.Get("MagicMeter", false);
+        if (hide != _hiddenMeter) Game.Ui.Hud.SetPart(HudPart.MagicMeter, 0, 0, _hiddenMeter = hide);
+        // the meter's column holds the item box's left side too: drawn again
+        if (hide && Game.Graphics.IsHudShown) Game.Graphics.DrawHud(s_boxSide, 0, 37, 20);     // (the engine slides it with the bar, as the menu comes and goes)
+        foreach (var d in _dungeons.Values) d.ByScreen = ByScreen;
+        foreach (var d in _dungeons.Values) d.Fanfare = _music.IsFirst("D" + d.Level) ? _music.Songs.PathOf(OriginalMusic.Triforce) : null;
+    }
+    private static readonly ModImage s_boxSide = BoxSide();
+    private static ModImage BoxSide()
+    {
+        const uint gold = 0xFF00ADE7, white = 0xFFFFFFFF;
+        var px = new uint[5 * 22];
+        for (int y = 0; y < 22; y++)
+        {
+            string row = y is 0 or 21 ? " gggg" : y is 1 or 20 ? "ggwww" : y is 2 or 19 ? "gww  " : "gw   ";
+            for (int x = 0; x < 5; x++) px[y * 5 + x] = row[x] == 'g' ? gold : row[x] == 'w' ? white : 0;
+        }
+        return new ModImage(5, 22, px);
+    }
+    private bool Beam => _ctx.Settings.Get("SwordBeam", true);
+    private readonly Dictionary<int, Dungeon> _dungeons = new();
+    private Dungeon _fellIn;
+    private bool _arriving = true;
+
+    // A screen's squares are others: what stops Link, the ways in, the pictures.
+    private void Changed(int s)
+    {
+        var map = _rom.Screen(s);
+        int sx = s % 16, sy = s / 16;
+        Walls(_rom, Land, sx * RomReader.ScreenW, TopPx + sy * RomReader.ScreenH, map);
+        for (int y = 0; y < 11; y++)
+            for (int x = 0; x < 16; x++)
+            {
+                var at = (sx * 16 + x, Top + sy * 11 + y);
+                _waysIn.Remove(at);
+                if (!IsWayIn(map, x, y) || _rom.InsideOf(s) == 0) continue;
+                _waysIn[at] = s;
+                Game.World.Tiles.SetOutdoors(_world, at.Item1 * 16, at.Item2 * 16, 2, 2, TileBehavior.Floor);
+            }
+        _look.Refresh(s);
+        LandMapScreen.Forget(s);
+        if (!_laidNes)
+            for (int y = sy * 11; y < sy * 11 + 11; y++)
+                for (int x = sx * 16; x < sx * 16 + 16; x++)
+                    if (_look.IsChanged(x, y)) _world.SetTile(Land, x, Top + y, _look.TileOf(x, y) is >= 0 and var tile ? tile : _look.Under(x, y));
+        _frames[s] = _pictures[s] = null;
+        if (!_there.Contains(s) || Game.World.ModWorld != _world) return;
+        _justOut = true;                            // stairs that open under Link wait until he has stepped off them
+        Unshow(s);
+        Show(s);
+    }
+
+    private ModImage PieceOf(int s, int x, int y)
+    {
+        var from = _laidNes ? _rom.Draw(_rom.Screen(s), s) : _look.Draw(s);
+        var px = new uint[256];
+        for (int row = 0; row < 16; row++) Array.Copy(from, (y * 16 + row) * RomReader.ScreenW + x * 16, px, row * 16, 16);
+        return new ModImage(16, 16, px);
+    }
+
+    private static int ScreenAt(int x, int y) =>
+        Math.Clamp((y - TopPx) / RomReader.ScreenH, 0, RomReader.Down - 1) * 16 + Math.Clamp(x / RomReader.ScreenW, 0, RomReader.Across - 1);
+
+    private void Dark(WorldCell area, int x, int y, int w, int h) =>
+        Game.World.Tiles.SetOutdoors(_world, ModWorld.AreaX(area) + x, ModWorld.AreaY(area) + y, w / 8, h / 8, TileBehavior.Solid);
+
+    // Both lower tiles count: the top of a doorway is its frame.
+    private static bool IsWayIn(byte[] map, int x, int y) =>
+        RomReader.IsWayIn(map[(y * 2 + 1) * 32 + x * 2]) && RomReader.IsWayIn(map[(y * 2 + 1) * 32 + x * 2 + 1]);
+
+    private void Walls(RomReader rom, WorldCell area, int x, int y, byte[] map)
+    {
+        int wx = ModWorld.AreaX(area) + x, wy = ModWorld.AreaY(area) + y;
+        for (int ty = 0; ty < RomReader.TilesH; ty++)
+            for (int tx = 0; tx < RomReader.TilesW; tx++)
+                Game.World.Tiles.SetOutdoors(_world, wx + tx * 8, wy + ty * 8,
+                    rom.IsSolid(map[ty * RomReader.TilesW + tx]) ? TileBehavior.Solid : TileBehavior.Floor);
+    }
+
+    // ---- The pictures: only of the screens around Link. The engine finds a picture's tile by a key that spreads badly:
+    // with the 128 screens there at once, each of a line's tiles went through hundreds of others, and the game slowed down.
+
+    private readonly HashSet<int> _there = new();
+    private readonly ModImage[] _pictures = new ModImage[129];
+    private int _around = -1;
+
+    private void ShowAround()
+    {
+        int at = ScreenAt(Game.Link.X + 8, Game.Link.Y + 12);
+        if (at == _around) return;
+        _around = at;
+        var wanted = new HashSet<int>();
+        for (int sy = Math.Max(0, at / 16 - 1); sy <= Math.Min(RomReader.Down - 1, at / 16 + 1); sy++)
+                for (int sx = Math.Max(0, at % 16 - 1); sx <= Math.Min(RomReader.Across - 1, at % 16 + 1); sx++)
+                    wanted.Add(sy * 16 + sx);
+        foreach (int s in _there.Where(s => !wanted.Contains(s)).ToList())
+        {
+            Unshow(s);
+            _there.Remove(s);
+        }
+        foreach (int s in wanted)
+            if (_there.Add(s)) Show(s);
+    }
+
+    private void Show(int s)
+    {
+        if (_laidNes)
+        {
+            var (px, py, image) = PictureOf(s);
+            Game.World.Tiles.SetPicture(_world, px, py, image);
+            return;
+        }
+        // only the squares that none of the game's tiles shows
+        var frames = _frames[s] ??= new ModImage(16, 16 * 176, Cut(_look.Draw(s)), 16, 16);
+        int sx = s % 16 * 16, sy = s / 16 * 11;
+        for (int i = 0; i < 176; i++)
+            if (_look.TileOf(sx + i % 16, sy + i / 16) < 0 || _look.IsChanged(sx + i % 16, sy + i / 16))
+                Game.World.Tiles.SetPicture(_world, (sx + i % 16) * 16, (Top + sy + i / 16) * 16, frames, i);
+        if (s < 16) Game.World.Tiles.SetPicture(_world, sx * 16, 0, _above);
+        if (s >= 112) Game.World.Tiles.SetPicture(_world, sx * 16, TopPx + RomReader.Down * RomReader.ScreenH, _below);
+    }
+
+    private void Unshow(int s)
+    {
+        Game.World.Tiles.ClearPicture(_world, s % 16 * RomReader.ScreenW, s < 16 ? 0 : TopPx + s / 16 * RomReader.ScreenH, RomReader.ScreenW,
+            RomReader.ScreenH + (s < 16 ? TopPx : 0) + (s >= 112 ? 80 : 0));
+    }
+
+    // A screen's picture cut in its squares, one under the other.
+    private static uint[] Cut(uint[] px)
+    {
+        var cut = new uint[px.Length];
+        for (int i = 0; i < 176; i++)
+            for (int row = 0; row < 16; row++)
+                Array.Copy(px, (i / 16 * 16 + row) * RomReader.ScreenW + i % 16 * 16, cut, (i * 16 + row) * 16, 16);
+        return cut;
+    }
+
+    private Look _look;
+    private bool _laidNes;
+    private readonly ModImage[] _frames = new ModImage[128];
+    private readonly ModImage _above = Black(256, TopPx), _below = Black(256, 80);
+    private static ModImage Black(int w, int h) => new(w, h, Enumerable.Repeat(0xFF000000u, w * h).ToArray());
+
+    // A screen's picture and its place in the world, with the dark above the first row and under the last.
+    private (int X, int Y, ModImage Image) PictureOf(int s)
+    {
+        int above = s < 16 ? TopPx : 0, below = s >= 112 ? 80 : 0;
+        if (_pictures[s] == null)
+        {
+            var px = new uint[RomReader.ScreenW * (above + RomReader.ScreenH + below)];
+            Array.Fill(px, 0xFF000000u);
+            _rom.Draw(_rom.Screen(s), s).CopyTo(px, above * RomReader.ScreenW);
+            _pictures[s] = new ModImage(RomReader.ScreenW, above + RomReader.ScreenH + below, px);
+        }
+        return (s % 16 * RomReader.ScreenW, TopPx + s / 16 * RomReader.ScreenH - above, _pictures[s]);
+    }
+
+    private Feats _feats;
+    // This quest is played, not the other game's own adventure in another file: known from its place, or from what the file keeps.
+    private bool IsOurs() => _rom != null && _ctx.FileData.File != 0 && (_ctx.FileData.IsNewFile || Game.World.ModWorld == _world || UnderOurs || _ctx.FileData.Has("LandSeen") || _ctx.FileData.Has("InScreen"));
+
+    private bool _last;
+    private Classic _classic;
+    private void Light()
+    {
+        if (_rom != null && Game.World.IsIndoors && Interiors.IsOurs(Game.World.Room)) Lamp.Inside(DungeonHere?.IsUnlit == true, _arriving || !Game.World.IsPlaying && DungeonHere == null);
+        else Lamp.Outside();
+    }
+
+    // Link's feet on a way in: into the cave; at the cave's bottom edge: back out, under the way he took.
+    private void AfterFrame()
+    {
+        Narrow();
+        _music.Update();
+        _opening?.Update(_held);
+        if (_rom != null)
+        {
+            Rules();
+            // the engine saves only once the other game's own story has begun (its Link has his sword)
+            if ((int)Game.World.Module is 7 or 9 && Game.Story.Progress == StoryProgress.Start) Game.Story.Progress = StoryProgress.UncleGaveSword;
+            Quiet();
+            if (DungeonHere is { } reloaded && (int)Game.World.Module is 5 or 6 or 0x11) reloaded.CoverAgain();
+            foreach (var d in _dungeons.Values) d.Cover();
+            if (DungeonHere is { View: { } at } loading && Game.World.Module == (GameModule)7 && Game.Memory.submodule_index == 0x0F) PlaceView(loading, at.Left, at.Top);
+            if (!Game.World.IsIndoors || Game.World.Module is not (GameModule)7 and not (GameModule)14 || Game.Memory.submodule_index == 0x0F) _arriving = true;
+            // before anything of its story has happened, the other game leaves Link where he was (its bed) as he enters a
+            // room: this mark of it (its uncle gone from the house) does no more than put him at the door
+            if (Game.World.IsPlaying && (Game.Story.Flags & StoryFlags.UncleLeftHouse) == 0) Game.Story.Flags |= StoryFlags.UncleLeftHouse;
+            if (Game.World.ModWorld == _world && !Game.World.IsIndoors) ShowAround();
+            MapInside();
+            _feats.Update(Nes);
+        }
+        // a life lost in a dungeon: on from its door, as in the first game (unless he left the game there)
+        if (_rom != null && Game.World.IsIndoors && (int)Game.World.Module == 0x12) _fellIn = DungeonHere ?? _fellIn;
+        if ((int)Game.World.Module < 5) _fellIn = null;
+        if (_fellIn is { } again && Game.World.IsPlaying && !Game.World.IsIndoors && Game.World.ModWorld == _world)
+        {
+            _fellIn = null;
+            _bound = again.Level;
+            again.Enter();
+            return;
+        }
+        if (!_last)
+        {
+            // the light is given after every other mod has given its own, each frame (Living World puts out all light under a roof)
+            _last = true;
+            Game.Events.Frame.Ended.Subscribe(_ => Light());
+        }
+        if (_rom != null && Game.World.IsIndoors && Game.World.IsPlaying && Interiors.IsOurs(Game.World.Room))
+        {
+            Inside();
+            return;
+        }
+        if (_rom == null || !Game.World.IsPlaying || Game.World.IsIndoors || Game.World.ModWorld != _world) 
+        {
+            _wait = 30;
+            _shown = -1;
+            if (_shaped && !Game.World.IsPlaying && Game.Ui.Title.IsShown) { Game.Graphics.View.Release(); _shaped = false; _narrowing = 0; }
+            return;
+        }
+        Switches();
+        if (Nes != _laidNes)
+        {
+            Relook();
+            return;
+        }
+        Camera();
+        // the first game has no magic: the lamp burns as its candle, as often as wanted
+        if (Game.Link.Magic < 128) Game.Link.Magic = 128;
+        {
+            _caves.Leave();
+            _crossing.Update(_held, Nes);
+            if (_crossing.Sails) return;
+            Whirl();
+            Note("LandSeen", ScreenAt(Game.Link.X + 8, Game.Link.Y + 12));
+            _secrets.Update(_held);
+            if (Game.World.FrameCounter % 8 == 0) Enemies.SendAway();
+            Enemies.Return(ScreenAt(Game.Link.X + 8, Game.Link.Y + 12));
+        }
+        if (_wait > 0) { _wait--; return; }
+        int x = Game.Link.X + 8, y = Game.Link.Y + 12;
+        bool onWayIn = _waysIn.TryGetValue((x / 16, (y - 6) / 16), out int screen), stairs = false;
+        // a doorway takes him as he comes up to it; stairs in the ground once he stands on them
+        if (_waysIn.TryGetValue((x / 16, (y + 4) / 16), out int below) && _rom.SquareAt(below, x / 16 % 16, ((y + 4) / 16 - Top) % 11) == Secrets.Stairs)
+            (onWayIn, stairs, screen) = (true, true, below);
+        else if (onWayIn && _rom.SquareAt(screen, x / 16 % 16, ((y - 6) / 16 - Top) % 11) == Secrets.Stairs) onWayIn = false;
+        if (!onWayIn) { _justOut = false; return; }
+        if (_justOut) return;                       // he steps off it before it takes him again
+        // into a doorway he walks: past it, below, his head alone is in front of it
+        if (!stairs && (_held & Buttons.Up) == 0 && !_waysIn.ContainsKey((x / 16, (y + 4) / 16))) return;
+        _wait = 60;
+        _ctx.FileData.Set("OutX", x / 16);
+        _ctx.FileData.Set("OutY", stairs ? (y + 4) / 16 : (y - 6) / 16 + 1);   // under a doorway; on the stairs themselves
+        _ctx.FileData.Set("InScreen", screen);
+        Note("LandIn", screen);
+        _crossing.Leave();
+        _whirl = 0;
+        int inside = _rom.InsideOf(screen);
+        _ctx.Log($"Screen {screen:X2} leads to {(inside < 16 ? $"dungeon {inside}" : $"cave {inside - 16}")}");
+        if (_dungeons.TryGetValue(inside, out var found)) { _bound = inside; found.Nes = Nes; found.Enter(); }
+        else { _caves.Nes = Nes; Game.World.EnterEntrance(_caveDoor); }
+    }
+
+    private Dungeon DungeonHere => Game.World.IsIndoors && Game.World.Room is { } room ? _dungeons.Values.FirstOrDefault(d => d.Has(room)) : null;
+
+    // L and R together: the other scrolling as they are let go, the other look once held for a second.
+    private void Switches()
+    {
+        bool both = (_held & (Buttons.L | Buttons.R)) == (Buttons.L | Buttons.R);
+        if (both && ++_both == 60) _ctx.Settings.Set("Nes", !Nes);
+        if (both) return;
+        if (_both is > 0 and < 60) _ctx.Settings.Set("ByScreen", !ByScreen);
+        _both = 0;
+    }
+
+    // The first game has no magic: its jars are a heart or a rupee here.
+    private void Drops()
+    {
+        var before = Game.Items.Functions.Prizes;
+        Game.Items.Functions.Prizes = b =>
+        {
+            byte given = before?.Invoke(b) ?? b;
+            if (Game.World.ModWorld != _world && !Interiors.IsOurs(Game.World.Room)) return given;
+            return given is 0xDF or 0xE0 ? (byte)(given == 0xDF ? 0xD9 : 0xD8) : given;
+        };
+    }
+
+    // No rain or snow under a roof. The light is left alone: a mod that darkens the dungeons (Living World) has its way.
+    private int _dim;
+    private void UnderRoof()
+    {
+        if (Game.Graphics.Sky.Fall != Precipitation.None) Game.Graphics.Sky.SetFall(Precipitation.None, 0);
+        // (not a mod's light: the game itself stays half dark after a hand has thrown Link out)
+        _dim = (Game.Memory.INIDISP_copy & 15) is > 0 and < 15 ? _dim + 1 : 0;
+        if (_dim > 20) Game.Memory.INIDISP_copy = 15;
+    }
+
+    // A frame under a roof.
+    private void Inside()
+    {
+        UnderRoof();
+        bool arrived = _arriving;
+        if (_arriving && Game.World.Room is { } here) Interiors.Arrived(here);
+        _arriving = false;
+        // (the view may still be led from where he was: it is let go at once)
+        if (arrived && Game.Camera.IsLed) Game.Camera.Follow(1 << 20);
+        if (Game.Link.Magic < 128) Game.Link.Magic = 128;
+        if (DungeonHere is { } dungeon)
+        {
+            Switches();
+            dungeon.Nes = Nes;
+            dungeon.Update(Game.World.Room.Value, _held, arrived);
+            if (arrived) _shown = -1;
+            if (dungeon.View is { } v) HoldView(0x1000 + v.Room, v.Left, v.Top, dungeon.IsCovered ? 255 : 8, dungeon.IsCovered, dungeon.HoldsView);
+            return;
+        }
+        _shown = -1;
+        int screen = _ctx.FileData.Get("InScreen", _rom.StartScreen);
+        Switches();
+        _caves.Nes = Nes;
+        _caves.Update(screen);
+        if (_wait > 0) { _wait--; return; }
+        if (_caves.Road >= 0)
+        {
+            // a road under the land: out of the stairs of the screen it leads to
+            int to = _caves.Road;
+            var (tx, ty) = _rom.StairsOf(to);
+            _secrets.OpenStairs(to);
+            _ctx.Log($"A road leads to screen {to:X2}");
+            Out(to % 16 * 16 + tx, Top + to / 16 * 11 + ty);
+        }
+        else if (Interiors.LinkY >= Interiors.Top + RomReader.ScreenH - 16 - 24 + 8)      // his feet in the doorway at the bottom
+            Out(_ctx.FileData.Get("OutX", StartTileX), _ctx.FileData.Get("OutY", StartTileY));
+    }
+
+    // Back on the land, facing down all along (else he turns around and walks up while the screen closes, as into a door).
+    private void Out(int x, int y)
+    {
+        _wait = 60;
+        _justOut = true;
+        Game.World.ModWorlds.Warp(_world, _world.AddExit(Land, x, y), Facing.Down);
+    }
+
+    // The other game's rain is heard as well as seen: its sound is written in its list of the areas' songs.
+    private void Quiet()
+    {
+        if (!_quiet)
+        {
+            _quiet = true;
+            try
+            {
+                for (int set = 0; set < Game.Story.World.MusicSetCount; set++)
+                    Game.Story.World.SetMusic(set, AreaId.LinksHouse, (MusicTrack)((int)Game.Story.World.Music(set, AreaId.LinksHouse) & 0x0F));
+            }
+            catch (Exception e) { _ctx.LogWarning("The rain's sound could not be taken out of the list: " + e.Message); }
+        }
+        if (Game.World.ModWorld == _world && Game.Sound.Ambient == AmbientSound.HeavyRain) Game.Sound.PlayAmbient(AmbientSound.Stop);
+    }
+
+    private int _shown = -1, _aimX, _aimY, _left, _top, _tries;
+    private readonly ModImage _bar = Black(256, TopPx);
+
+    // Screen by screen: the view on the whole screen Link is on, under the status bar. Smooth: the game's own camera.
+    private void Camera()
+    {
+        int x = Game.Link.X + 8, y = Game.Link.Y + 12;
+        int sx = Math.Clamp(x / RomReader.ScreenW, 0, RomReader.Across - 1), sy = Math.Clamp((y - TopPx) / RomReader.ScreenH, 0, RomReader.Down - 1);
+        HoldView(sy * 16 + sx, sx * RomReader.ScreenW, sy * RomReader.ScreenH, 4);
+    }
+
+    // From a wide picture to the first game's: the engine measures the sides it shows only for a wide or a tall picture, so
+    // straight to a plain one it goes on with the wide one's and no picture can be drawn any more. A few frames of a tall one
+    // between them, until one was drawn.
+    private int _narrowing;
+    private void Narrow()
+    {
+        if (_narrowing == 0 || ++_narrowing < 5 || !Game.Graphics.View.Current.Taller) return;
+        _narrowing = 0;
+        Game.Graphics.View.Impose(new ViewShape(0, false, false));
+    }
+
+    // As he comes into a dungeon, the game's camera is put there, and what makes it scroll with it.
+    private void PlaceView(Dungeon dungeon, int left, int top)
+    {
+        var (x0, y0, w, h) = dungeon.Floor;
+        if (!ByScreen) (left, top) = (Math.Clamp(Game.Link.X + 8 - 128, x0, x0 + w - 256), Math.Clamp(Game.Link.Y + 12 - 112, y0, y0 + h - 224));
+        var ram = Game.Memory;
+        ram.BG1HOFS_copy2 = ram.BG2HOFS_copy2 = (ushort)left;
+        ram.BG1VOFS_copy2 = ram.BG2VOFS_copy2 = (ushort)top;
+        if (!Game.World.IsPlaying) return;
+        ram.camera_x_coord_scroll_low = (ushort)(left - x0 + 127);
+        ram.camera_x_coord_scroll_hi = (ushort)(left - x0 + 129);
+        ram.camera_y_coord_scroll_low = (ushort)(top - y0 + 111);
+        ram.camera_y_coord_scroll_hi = (ushort)(top - y0 + 113);
+    }
+
+    // The view on a screen (its corner in the world), or on Link. "atOnce": he just came in.
+    private void HoldView(int screen, int left, int top, int speed, bool atOnce = false, bool hold = false)
+    {
+        if (ByScreen != _shaped)
+        {
+            _shaped = ByScreen;
+            _narrowing = ByScreen ? 1 : 0;
+            if (ByScreen) Game.Graphics.View.Impose(new ViewShape(0, true, false)); else Game.Graphics.View.Release();
+        }
+        if (atOnce && DungeonHere is { } dungeon)
+        {
+            PlaceView(dungeon, left, top);
+            if (Game.Camera.IsLed) Game.Camera.Follow(1 << 20);
+            _shown = -1;
+            if (ByScreen) Game.Graphics.DrawScreenInFront(_bar, 0, 0);
+            return;
+        }
+        if (!ByScreen && !hold)
+        {
+            if (Game.Camera.IsLed) Game.Camera.Follow(8);
+            _shown = -1;
+            return;
+        }
+        if (ByScreen) Game.Graphics.DrawScreenInFront(_bar, 0, 0);
+        if (_shown != screen || !Game.Camera.IsLed)
+        {
+            // from a screen to the next: aimed as much off as the last one was, so the way that does not change stays still
+            if (_shown >= 0 && Game.Camera.IsLed) (_aimX, _aimY) = (_aimX + left - _left, _aimY + top - _top);
+            else (_aimX, _aimY) = (left + 128, top + 124);
+            (_shown, _left, _top, _tries) = (screen, left, top, 6);
+        }
+        else if (Game.Camera.Arrived && _tries > 0 && (Game.Camera.X != left || Game.Camera.Y != top))
+        {
+            _tries--;                                                   // the game's camera has some slack: made up for
+            _aimX += left - Game.Camera.X;
+            _aimY += top - Game.Camera.Y;
+        }
+        Game.Camera.PanTo(_aimX, _aimY, speed);
+    }
+
+    private int StartTileX => _rom.StartScreen % 16 * 16 + _rom.StartX;
+    private int StartTileY => Top + _rom.StartScreen / 16 * 11 + _rom.StartY;
+}
