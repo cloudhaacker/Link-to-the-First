@@ -51,6 +51,8 @@ Rain, snow and fog from other mods stay outdoors, whichever you choose.
 
 X opens the map: the land when you are outside, the dungeon when you are in one.
 
+Enter or A brings it closer, and the arrows move from screen to screen or room to room. (Maps made of squares, and the plain grey one, have no closer view.)
+
 | Option | Choices | What it does |
 |---|---|---|
 | **The land** | **Fills in as you explore** | The real land seen from far away, one screen at a time as you visit them. |

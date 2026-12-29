@@ -10,7 +10,7 @@ public sealed partial class LinkToTheFirstMod : Mod
 {
     public override string Id => "LinkToTheFirst";
     public override string Name => "Link to the First";
-    public override Version Version => new(0, 22, 0);
+    public override Version Version => new(0, 22, 1);
     public override string Author => "cloudhaacker, Claude AI";
     public override string Description => "EARLY TEST. The original NES game, played inside Triforge: the whole overworld, both quests with their nine dungeons each, and the endings. "
         + "Play it in Zelda 3's look or in the classic NES look, scrolling smoothly or screen by screen, and switch at any time. Maps that fill in as you explore, optional hints, saves that go on where you stopped, achievements of its own.\n\n"
@@ -119,7 +119,7 @@ public sealed partial class LinkToTheFirstMod : Mod
         .Toggle("Mark what you found", () => _ctx.Settings.Get("MapMarks", true), v => _ctx.Settings.Set("MapMarks", v),
             "The numbers of the dungeons, the shops and the caves you have been in.")
         .Choice("Dungeons", new[] { "The rooms themselves", "Squares, as in Zelda 1" }, () => _ctx.Settings.Get("RoomMap", true) ? 0 : 1, v => _ctx.Settings.Set("RoomMap", v == 0),
-            "The rooms you have been in. The dungeon's map adds a square for each of the others.")
+            "The rooms you have been in, with a closer view as on the land. The dungeon's map adds a square for each of the others.")
         .Choice("The compass", new[] { "Shows the other rooms too", "Only the Triforce" }, () => _ctx.Settings.Get("CompassRooms", true) ? 0 : 1, v => _ctx.Settings.Set("CompassRooms", v == 0),
             "With the map and the compass, the rooms you have not been in show too, dark until you go there. The compass marks the Triforce either way.");
 

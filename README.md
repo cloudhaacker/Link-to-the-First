@@ -6,7 +6,7 @@
 
 <p align="center">
   <b>The original NES Zelda, both quests, played inside the <a href="https://github.com/Lejiww/Triforge">Triforge</a> engine from your own ROM.</b><br>
-  Early test 0.22.0
+  Early test 0.22.1
 </p>
 
 <p align="center">
@@ -56,7 +56,7 @@ Give the mod a profile of its own if you also play Zelda 3 in Triforge.
 **Comforts**
 - A saved game goes on where you saved it, or at the first screen as in the original
 - Smooth scrolling, or screen by screen as in 1986
-- Live maps of the land and the dungeons that fill in as you explore
+- Live maps of the land and the dungeons that fill in as you explore, with a closer view of both
 - Hints for hidden walls, bushes and rocks, if you want them: a chime when one is near, signs on the map, or only what you can open now
 - Lamp light in caves and dungeons, and dark rooms that need your candle
 - Zelda 1 or Zelda 3 rules for the sword beam

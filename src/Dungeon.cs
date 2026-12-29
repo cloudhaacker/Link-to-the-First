@@ -208,6 +208,8 @@ public sealed class Dungeon
     public bool HasMap => _dungeon.HasMap;
     public bool HasCompass => _dungeon.HasCompass;
     public int Here => _at;
+    /// <summary>The room he is in; in a cellar, the one above the stairs he is nearer to.</summary>
+    public int Above => _at >= 0 && InCellar ? _rom.CellarOf(Level, _at) is var c && LinkX < 128 ? c.Left : c.Right : _at;
     /// <summary>The roar of the boss heard from there (0: none, or it is beaten).</summary>
     public int Roar => _at < 0 || _ctx.FileData.Get(Key("Boss", _rom.BossRoomOf(Level)), false) ? 0 : _rom.RoarIn(Level, _at);
     public int TriforceRoom => Level == Last ? _rom.BossRoomOf(Last) : Rooms.FirstOrDefault(r => _rom.RoomOf(Level, r).Item == 0x1B, -1);
