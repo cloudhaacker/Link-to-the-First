@@ -3,7 +3,7 @@ namespace LinkToTheFirst;
 /// <summary>Which enemies the player's file puts on each screen, and where.</summary>
 public sealed partial class RomReader
 {
-    private const int EnemyLists = 0x1473F, EnemyBank = 0x14000, Places = 0x1464E, PlaceCount = 9, Health = 0x1FB4E, Counts = Info + 0x24, FirstList = 0x62, Hurts = 0x72BA;
+    private const int EnemyLists = 0x1473F, EnemyBank = 0x14000, Places = 0x1464E, PlaceCount = 9, Health = 0x1FB4E, Counts = Info + 0x24, FirstList = 0x62, Hurts = 0x72BA, Rope = 0x28, RopeSecond = 4;
 
     /// <summary>A screen's enemies, by the file's own numbers.</summary>
     public int[] EnemiesOf(int screen)
@@ -20,6 +20,7 @@ public sealed partial class RomReader
     public int BlowsFor(int enemy)
     {
         int pair = _rom[Health + enemy / 2];
+        if (enemy == Rope && Quest == 2) return RopeSecond;
         return Math.Max(1, enemy % 2 == 0 ? pair >> 4 : pair & 15);
     }
 

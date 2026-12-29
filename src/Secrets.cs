@@ -27,10 +27,27 @@ public sealed class Secrets
     public Secrets(ModContext ctx, RomReader rom, int top, Action<int> changed, Func<int, int, int, ModImage> pieceOf)
     {
         (_ctx, _rom, _top, _changed, _pieceOf) = (ctx, rom, top, changed, pieceOf);
+        Search();
+    }
+
+    /// <summary>The other quest is about to be read: the land as the file has it. Then what that one hides (<see cref="Search"/>).</summary>
+    public void Forget()
+    {
+        var touched = Entries(_applied).Select(e => e.S).Concat(_woken.Select(k => k >> 8)).Distinct().ToList();
+        (_applied, _slide, _pushed) = ("", null, 0);
+        _woken.Clear();
+        _ghosts.Clear();
+        foreach (int s in touched) { _rom.Restore(s); _changed(s); }
+    }
+
+    public void Search()
+    {
+        _spots.Clear();
+        _statues = s_statues.Where(s => StatueOver(s) is var (x, y) && _rom.SquareAt(s, x, y) == Statue).ToArray();
         for (int s = 0; s < 128; s++)
         {
-            if (rom.InsideOf(s) == 0 || !rom.HidesInFirstQuest(s)) continue;
-            var q = rom.SquaresOf(s);
+            if (_rom.InsideOf(s) == 0 || !_rom.Hides(s) || Ponds.Contains(s)) continue;
+            var q = _rom.SquaresOf(s);
             for (int i = 0; i < q.Length; i++)
                 if (q[i] is Rock or Wall or Tree or Grave) _spots.Add((s, i % 16, i / 16, q[i]));
         }
@@ -42,14 +59,15 @@ public sealed class Secrets
     {
         foreach (var (s, x, y, square) in _spots)
             if (!IsOpen(s)) yield return (s, x, y, square switch { Wall => Hidden.Bomb, Tree => Hidden.Burn, Grave => Hidden.Grave, _ => Hidden.Rock });
-        foreach (int s in s_statues)
+        foreach (int s in _statues)
         {
             var (x, y) = StatueOver(s);
-            if (s == 0x24 ? !_ctx.FileData.Get("Bracelet", false) : _rom.InsideOf(s) != 0 && _rom.HidesInFirstQuest(s) && !IsOpen(s)) yield return (s, x, y, Hidden.Statue);
+            if (s == 0x24 ? !_ctx.FileData.Get("Bracelet", false) : _rom.InsideOf(s) != 0 && _rom.Hides(s) && !IsOpen(s)) yield return (s, x, y, Hidden.Statue);
         }
-        if (!IsOpen(Pond)) { var (x, y) = _rom.StairsOf(Pond); yield return (Pond, x, y, Hidden.Recorder); }
+        foreach (int s in Ponds) if (!IsOpen(s)) { var (x, y) = _rom.RecorderStairs; yield return (s, x, y, Hidden.Recorder); }
     }
     private static readonly int[] s_statues = { 0x0B, 0x1C, 0x22, 0x24, 0x34, 0x3D, 0x4E };
+    private int[] _statues = Array.Empty<int>();                 // (those there in the quest played)
     /// <summary>The screens whose hidden way this game file has opened.</summary>
     public int Uncovered => Entries(Opened).Select(e => e.S).Distinct().Count(s => _rom.InsideOf(s) != 0);
 
@@ -67,13 +85,14 @@ public sealed class Secrets
         Add(s, rock.Square == Rock && rock.Y > 0 && _rom.SquareAt(s, rock.X, rock.Y - 1) == Floor ? 'U' : 'S');
     }
 
-    // A pond that runs dry when the recorder is played beside it (the game has the place in its code).
-    private const int Pond = 0x42;
+    // Where the recorder uncovers something: in the first quest a pond that runs dry, in the second ten other screens. (The game has
+    // them in one list, the pond first.)
+    private IReadOnlyList<int> Ponds => _rom.RecorderScreens;
     /// <summary>The recorder is played on a screen. True: it did something there.</summary>
     public bool Played(int s)
     {
-        if (s != Pond) return false;
-        if (!IsOpen(s)) { var (x, y) = _rom.StairsOf(s); Found(s, x, y); Add(s, 'P'); }
+        if (!Ponds.Contains(s)) return false;
+        if (!IsOpen(s)) { var (x, y) = _rom.RecorderStairs; Found(s, x, y); Add(s, 'P'); }
         return true;
     }
 
@@ -105,7 +124,9 @@ public sealed class Secrets
             case 'O': _rom.Change(s, spot.X, spot.Y, spot.Square == Wall ? Way : Stairs); break;
             case 'A': var (ax, ay) = StatueOver(s); _rom.Change(s, ax, ay, Stairs); break;
             case 'P':
-                for (int i = 0; i < 176; i++) if (Look.IsWet(_rom.SquareAt(s, i % 16, i / 16))) _rom.Change(s, i % 16, i / 16, Floor);
+                // (where there is water, it is a pond, and runs dry)
+                (sx, sy) = _rom.RecorderStairs;
+                if (Look.IsWet(_rom.SquareAt(s, sx, sy))) for (int i = 0; i < 176; i++) if (Look.IsWet(_rom.SquareAt(s, i % 16, i / 16))) _rom.Change(s, i % 16, i / 16, Floor);
                 _rom.Change(s, sx, sy, Stairs);
                 break;
             case 'S': _rom.Change(s, sx, sy, Stairs); break;

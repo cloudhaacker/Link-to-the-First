@@ -21,9 +21,14 @@ public static class Enemies
         _ => null,                      // the falling rocks: not yet
     };
 
+    /// <summary>All of them put on the land, where the quest played has them.</summary>
     public static string Place(ModContext ctx, RomReader rom, ModWorld world, WorldCell land, int top)
     {
+        foreach (var (px, py) in s_places.Keys) world.RemoveSprite(land, px / 16, py / 16);
         s_places.Clear();
+        s_beaten.Clear();
+        s_out.Clear();
+        s_visited.Clear();
         int placed = 0, left = 0;
         for (int s = 0; s < 128; s++)
         {
@@ -38,10 +43,16 @@ public static class Enemies
                 placed++;
             }
         }
-        Game.Sprites[SpriteId.Leever].Look = new HiddenLook();
-        Game.Graphics.FitSprites(Game.Data.AssetsFile);              // each with its own graphics, wherever it is
+        if (!s_fitted)
+        {
+            s_fitted = true;
+            Game.Sprites[SpriteId.Leever].Look = new HiddenLook();
+            Game.Graphics.FitSprites(Game.Data.AssetsFile);          // each with its own graphics, wherever it is
+        }
         return $"{placed} enemies placed, {left} left out";
     }
+
+    private static bool s_fitted;
 
     // ---- Who comes and goes. The land is one area of the game: what it keeps for its own small ones is done here.
 

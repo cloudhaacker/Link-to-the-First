@@ -26,6 +26,9 @@ public sealed class Dungeon
     private readonly int _firstCol, _firstRow, _cols, _rows, _partsAcross;
 
     public int Level { get; }
+    /// <summary>1 or 2: whose dungeon it is.</summary>
+    public int Quest { get; }
+    private readonly int _bank;
     public int First { get; }
     public IReadOnlyCollection<int> Rooms { get; }               // (without the cellars)
 
@@ -41,8 +44,10 @@ public sealed class Dungeon
     private sealed class Foe { public Sprite Sprite; public int Kind, X, Y; public bool Counts, Listed, Ready; }
     private readonly List<Foe> _alive = new();
 
-    public Dungeon(ModContext ctx, RomReader rom, int level, DungeonSprites sprites, Action leave)
+    public Dungeon(ModContext ctx, RomReader rom, int level, DungeonSprites sprites, ModDungeon dungeon, Action leave)
     {
+        Quest = rom.Quest;
+        _bank = Interiors.Bank + (Quest - 1) * 10 + level;
         (_ctx, _rom, Level, _sprites, _leave) = (ctx, rom, level, sprites, leave);
         First = rom.FirstRoomOf(level);
         _cellars = rom.CellarsOf(level).ToHashSet();
@@ -53,8 +58,7 @@ public sealed class Dungeon
         (_firstCol, _firstRow) = (Rooms.Min(r => r % 16), Rooms.Min(r => r / 16));
         (_cols, _rows) = (Rooms.Max(r => r % 16) - _firstCol + 1, Rooms.Max(r => r / 16) - _firstRow + 1);
 
-        _dungeon = ctx.CreateDungeon($"Dungeon{level}");
-        _dungeon.Name = $"Level {level}";
+        _dungeon = dungeon;
 
         // the floor: parts of 512 x 512 joined, each stretch of wall where the file has one
         _partsAcross = (_cols * W + 63) / 64;
@@ -107,9 +111,9 @@ public sealed class Dungeon
 
     // ---- Where things are. A room's own pixels: 256 wide, its picture from line 48 (the status bar's height) on.
 
-    private RoomId Head => Game.World.Rooms.NewId(Interiors.Bank + Level, 0, 0);
-    private RoomId Part(int p) => Game.World.Rooms.NewId(Interiors.Bank + Level, p % _partsAcross, p / _partsAcross);
-    private RoomId CellarRoom(int id) => Game.World.Rooms.NewId(Interiors.Bank + Level, _cellarList.IndexOf(id), 15);
+    private RoomId Head => Game.World.Rooms.NewId(_bank, 0, 0);
+    private RoomId Part(int p) => Game.World.Rooms.NewId(_bank, p % _partsAcross, p / _partsAcross);
+    private RoomId CellarRoom(int id) => Game.World.Rooms.NewId(_bank, _cellarList.IndexOf(id), 15);
     // The part of the floor his middle is in: a room can lie across two.
     private int PartUnder(int id, int x, int y) => ((id / 16 - _firstRow) * RomReader.ScreenH + y + 12) / 512 * _partsAcross + ((id % 16 - _firstCol) * RomReader.ScreenW + x + 8) / 512;
     private int OriginX(int id) => _cellars.Contains(id) ? Game.World.Rooms.WorldX(CellarRoom(id), 0) : Game.World.Rooms.WorldX(Head, 0) + (id % 16 - _firstCol) * RomReader.ScreenW;
@@ -169,6 +173,14 @@ public sealed class Dungeon
     // ---- What the game file keeps
 
     private string Key(string what, int id) => $"D{Level}{what}{id:X2}";
+    private static readonly string[] s_keeps = { "Doors", "Item", "Seen", "Boss", "Money", "Fed" };
+    /// <summary>All that a game file keeps of the dungeons.</summary>
+    public static void Forget(ModFileData file)
+    {
+        for (int level = 1; level <= Last; level++)
+            foreach (string what in s_keeps)
+                for (int id = 0; id < 128; id++) file.Remove($"D{level}{what}{id:X2}");
+    }
     private bool IsUnlocked(int id, Facing side) => (_ctx.FileData.Get(Key("Doors", id), 0) >> (int)side & 1) != 0;
     private void Unlock(int id, Facing side)
     {
@@ -178,6 +190,12 @@ public sealed class Dungeon
     }
     private bool IsTaken(int id) => _ctx.FileData.Get(Key("Item", id), false);
     public bool WasIn(int id) => _ctx.FileData.Get(Key("Seen", id), false);
+    // One key opens a door of any dungeon, and the shops sell them too: the game file has one count for all.
+    private int Keys
+    {
+        get => _ctx.FileData.Get("Keys", 0);
+        set { _ctx.FileData.Set("Keys", Math.Clamp(value, 0, 99)); _dungeon.Keys = Keys; }
+    }
     /// <summary>The keys in Link's hand, written down: the engine's own save, inside a mod's dungeon, forgets them.</summary>
     public void CountKeys() { if (_dungeon.Keys < 100) _dungeon.Keys = _dungeon.Keys; }
     /// <summary>Its piece of the Triforce is taken.</summary>
@@ -253,7 +271,7 @@ public sealed class Dungeon
     private bool Stops(int x, int y)
     {
         if (IsHungry) return y is 8 or 9;                          // (nobody gets past him)
-        if (_words != null) return Torch.Stops(x, y, _words.Length > 0 || !IsGate);
+        if (_words != null) return Torch.Stops(x, y, _words.Length > 0);
         if (_blockLeft == 0) return false;
         var (dx, dy) = Ways.Speed(_blockWay, 1);
         return x / 2 == _blockX && y / 2 == _blockY || x / 2 == _blockX + dx && y / 2 == _blockY + dy;
@@ -506,6 +524,7 @@ public sealed class Dungeon
         _shutters = _clear = _blockDone = _hadEnemies = _inside = _strict = _arrived = _hurt = false;
         _alive.Clear();
         _handWait = 60;
+        _thrown = 0;
         _handsLeft = 0;
         (_scene, _met, _fell) = (0, 0, null);
         _words = null;
@@ -584,6 +603,7 @@ public sealed class Dungeon
             if (id >= 0 && !InCellar && !_cellars.Contains(id)) Cross(id);
         }
         if (_cover > 0) _cover--;
+        if (_dungeon.Keys != Keys) _dungeon.Keys = Keys;
         if (_frame++ == 0) { BackToDoor(); if (!InCellar) _ctx.FileData.Set(Key("Seen", _at), true); }
         int x = LinkX, y = LinkY;
         bool strict = InCellar || x is >= 30 and <= 210 && y is >= Top + 22 and <= Top + 122;
@@ -644,7 +664,7 @@ public sealed class Dungeon
         if (_room.Enemies is >= 0x4B and < 0x53)
         {
             // (the first of the last dungeon's: gone, his doors open, for whoever has all of the Triforce)
-            bool gone = IsGate && IsWhole;
+            bool gone = IsGate && IsWhole || _room.Enemies == RomReader.LifeOrMoney && IsTaken(_at);
             _words = gone ? Array.Empty<byte>() : _rom.WordsOf(Level, _room.Enemies);
             if (gone) _shutters = true;
             People();
@@ -708,6 +728,7 @@ public sealed class Dungeon
                 (f.X, f.Y) = (s.X - Place.X, s.Y - Place.Y);
                 if (f.Ready && s.StunTimer > 0 && Strength.IsFrail(f.Kind) && DungeonSprites.GameOwn(f.Kind) != null) { s.Kill(); continue; }
                 if (InCellar || f.Kind == Hands || !f.Counts) continue;
+                if (Quest == 2 && f.Kind == Stalfos && f.Ready) Throws(f);
                 // they don't walk out by the doors
                 int nx = Math.Clamp(f.X, 28, 212), ny = Math.Clamp(f.Y, Top + 18, Top + 130);
                 if (nx != f.X) s.X += nx - f.X;
@@ -735,6 +756,18 @@ public sealed class Dungeon
         }
         if (_room.OpensOnceClear) OpenShutters();
         if (_room.ItemComesLast && HasItem && _hadEnemies) Game.Sound.PlayEffect(SoundEffect.Chime);
+    }
+
+    // In the second quest the skeletons throw swords, at Link when he is in line with them.
+    private const int Stalfos = 0x2A;
+    private int _thrown;
+    private void Throws(Foe f)
+    {
+        if (_frame < _thrown || !_arrived || f.Sprite.StunTimer > 0 || f.Sprite.RecoilTimer > 0 || Random.Shared.Next(32) != 0) return;
+        int dx = LinkX - f.X, dy = LinkY + 8 - f.Y;
+        if (Math.Abs(dx) > 10 && Math.Abs(dy) > 10 || Math.Abs(dx) + Math.Abs(dy) < 24) return;
+        _thrown = _frame + 48;
+        _sprites.Sword.Throw(f.Sprite, Math.Abs(dx) <= Math.Abs(dy) ? dy < 0 ? Facing.Up : Facing.Down : dx < 0 ? Facing.Left : Facing.Right);
     }
 
     // The hands wait in the walls. One comes out beside Link when he is near a wall, goes along it toward him, and back in: the middle
@@ -803,10 +836,10 @@ public sealed class Dungeon
         {
             _held++;
             bool every = _ctx.FileData.Get("MagicKey", false);      // (one that opens them all)
-            if (door is Door.Locked or Door.LockedToo && _held >= 8 && (every || _dungeon.Keys > 0))
+            if (door is Door.Locked or Door.LockedToo && _held >= 8 && (every || Keys > 0))
             {
                 _held = 0;
-                if (!every) _dungeon.Keys--;
+                if (!every) Keys--;
                 Unlock(_at, to);
                 Game.Sound.PlayEffect(SoundEffect.KeyClink);
                 Refresh();
@@ -899,7 +932,7 @@ public sealed class Dungeon
     {
         switch (item)
         {
-            case 0x19: _dungeon.Keys++; Game.Sound.PlayEffect(SoundEffect.KeyPickup); break;
+            case 0x19: Keys++; Game.Sound.PlayEffect(SoundEffect.KeyPickup); break;
             case 0x16: _dungeon.HasCompass = true; break;
             case 0x17: _dungeon.HasMap = true; break;
             case 0x00: Game.Link.Bombs += 4; Game.Sound.PlayEffect(SoundEffect.KeyPickup); break;
@@ -984,6 +1017,7 @@ public sealed class Dungeon
             foreach (var f in _alive) if (f.Sprite.Exists) f.Sprite.Remove();
             _alive.Clear();
             _ctx.FileData.Set("Won", true);
+            if (Quest == 2) _ctx.FileData.Set("WonSecond", true);
             Feats?.Saved(_nes && ByScreen);
             if (FreeSong?.Invoke() is { } song) PlayOver(song); else Game.Sound.PlayEffect(SoundEffect.Secret);
         }
@@ -1067,6 +1101,45 @@ public sealed class Dungeon
     /// <summary>The bombs Link can carry: eight, and four more from each man who sells room for them.</summary>
     public static int Carries(ModContext ctx) => 8 + 4 * ctx.FileData.Get("MoreBombs", 0);
 
+    // One man of the second quest wants a heart, for good, or money: the doors stay shut until he has one of them.
+    private const int HisMoney = 50;
+    private ModImage _hisPrice, _hisHeart;
+    private void Demand()
+    {
+        if (IsTaken(_at) || _shown < _words.Length) return;
+        const int y = 0x60, heartX = 0x58, moneyX = 0x98;
+        _hisHeart ??= ModImage.Text("-1", 0xFFF8F8F8, false);
+        _hisPrice ??= ModImage.Text($"-{HisMoney}", 0xFFF8F8F8, false);
+        void Show(int item, ModImage price, int x)
+        {
+            Game.Graphics.DrawWorld(_sprites.Item(item, _nes), 0, WX(x), WY(Top + y - 4), 2);
+            Game.Graphics.DrawWorld(price, 0, WX(x + 8 - price.Width / 2), WY(Top + y + 14), 2);
+        }
+        Show(0x1A, _hisHeart, heartX);
+        Show(0x18, _hisPrice, moneyX);
+        if (Math.Abs(LinkY + 8 - Top - y) > 9) return;
+        if (Math.Abs(LinkX - moneyX) <= 9)
+        {
+            if (Game.Link.Rupees < HisMoney) return;
+            Game.Link.Rupees -= HisMoney;
+        }
+        else if (Math.Abs(LinkX - heartX) <= 9)
+        {
+            // (with three hearts or fewer there is none to give: it is his life)
+            if (Game.Link.MaxHealth <= 3 * 8) { if (Game.Link.Health > 0) Game.Link.Kill(); return; }
+            Game.Link.MaxHealth -= 8;
+            Game.Link.Health = Math.Min(Game.Link.Health, Game.Link.MaxHealth);
+        }
+        else return;
+        _ctx.FileData.Set(Key("Item", _at), true);
+        _ctx.Log($"Level {Level}, room {_at:X2}: he is paid");
+        _words = Array.Empty<byte>();
+        _shown = 0;
+        Game.Sound.PlayEffect(SoundEffect.Secret);
+        OpenShutters();
+        Repaint();
+    }
+
     // A piece of the Triforce: all hearts back, and out.
     private void Win()
     {
@@ -1104,9 +1177,10 @@ public sealed class Dungeon
         if (_frame % Torch.Pace == 0 && _bare != null)
             Torch.Show(Head, (_at % 16 - _firstCol) * RomReader.ScreenW, Top + (_at / 16 - _firstRow) * RomReader.ScreenH, _bare, _nes, _rom.Fire(), Palace.Of(Level).Lamp, _frame / Torch.Pace % Torch.Steps);
         Torch.Glow(WX(0), WY(Top));
-        if (_words.Length > 0 || !IsGate) At(_person, 0x78, _nes ? 0x40 : 0x38);
+        if (_words.Length > 0) At(_person, 0x78, _nes ? 0x40 : 0x38);
         Say(At);
-        if (_room.Enemies == BombSeller && Level is 5 or 7) Sell();
+        if (_room.Enemies == BombSeller && Level is 1 or 2 or 5 or 7) Sell();
+        if (_room.Enemies == RomReader.LifeOrMoney) Demand();
     }
 
     // The hungry one: he is out of the way once he has something to eat.
@@ -1118,6 +1192,7 @@ public sealed class Dungeon
         if (food <= 0 || _shown < _words.Length || Math.Abs(LinkX - 0x78) > 14 || LinkY - Top > 0x40 + 22) return;
         _ctx.FileData.Set("Item04", food - 1);
         _ctx.FileData.Set(Key("Fed", _at), true);
+        _ctx.FileData.Set("FedOne", true);
         _ctx.Log($"Level {Level}, room {_at:X2}: he is fed");
         _words = null;
         Game.Sound.PlayEffect(SoundEffect.Secret);

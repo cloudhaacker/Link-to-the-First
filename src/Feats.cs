@@ -45,6 +45,8 @@ public sealed class Feats
 
         Add("ganon", "Bringing Home the Bacon", "Beat Ganon and take back his Triforce.", 0x0E, () => Kept("Power"));
         Put("zelda", "Thanks, Link!", "Find Princess Zelda and finish the quest.", 0, () => Kept("Won") ? 1 : 0, nes => (nes ? null : ZeldaPictures.Zelda()) ?? DungeonSprites.Classic.Of(0x37, 0, 9, true));
+        Put("second", "Here We Go Again", "Win a piece of the Triforce in the second quest.", 0, () => rom.Quest == 2 && Won() > 0 ? 1 : 0, nes => Numbered(2, nes));
+        Put("zelda_second", "Twice the Hero", "Find Princess Zelda in the second quest.", 0, () => Kept("WonSecond") ? 1 : 0, nes => Thing(0x03, nes));
 
         // what is found
         Add("boomerang", "It Comes Back", "Find a boomerang.", 0x1D, () => Game.Items[ItemId.Boomerang].Level >= 1);
@@ -79,7 +81,7 @@ public sealed class Feats
         Add("compass", "Every Last Corner", "Visit every room of a dungeon.", 0x16, () => dungeons.Values.Any(d => d.Rooms.All(d.WasIn)));
 
         // how it is done
-        Add("fed", "The Way to His Heart", "Feed someone hungry.", 0x04, () => ctx.FileData.Has("D7Fed28"));
+        Add("fed", "The Way to His Heart", "Feed someone hungry.", 0x04, () => Kept("FedOne") || ctx.FileData.Has("D7Fed28"));
         Add("dark", "Let There Be Light", "Light up a dark dungeon room.", 0x06, () => Kept("Lit"));
         foreach (int level in dungeons.Keys.OrderBy(l => l))
         {
@@ -124,7 +126,7 @@ public sealed class Feats
     /// <summary>A dungeon's boss is beaten.</summary>
     public void Beaten(int level, bool hurt)
     {
-        if (!hurt) Tell("boss" + level);
+        if (!hurt && _rom.Quest == 1) Tell("boss" + level);         // (they are named: the second quest has others there)
         if (Game.Link.Health <= 8) Tell("brink");
     }
 

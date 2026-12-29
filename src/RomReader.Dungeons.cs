@@ -78,12 +78,15 @@ public sealed partial class RomReader
     /// <summary>What a dungeon's old man says.</summary>
     public byte[] WordsOf(int level, int person)
     {
+        if (person == LifeOrMoney) return TextAt(0x36);
         // (which text: three lists in the game's code, by the level)
         int list = level is 1 or 2 or 5 or 7 ? 0x4A1B : level == 9 ? 0x4A80 : 0x4A61, n = person - 0x4B;
         return n >= 0 && n < (level == 9 ? 4 : 8) ? TextAt(_rom[list + n] & 0x7F) : Array.Empty<byte>();
     }
     /// <summary>What the hungry one says until he is fed.</summary>
     public byte[] Grumble => TextAt(0x24);
+    /// <summary>One of the second quest's: nobody leaves before he has paid, with money or with a heart.</summary>
+    public const int LifeOrMoney = 0x51;
 
     // ---- A room's tiles (32 x 22), its doors as they are now
 

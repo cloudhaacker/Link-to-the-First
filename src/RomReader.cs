@@ -7,7 +7,7 @@ namespace LinkToTheFirst;
 public sealed partial class RomReader
 {
     /// <summary>The cartridge's program, for its music.</summary>
-    public byte[] Program => _rom;
+    public byte[] Program => _given;
 
     public const int Across = 16, Down = 8, TilesW = 32, TilesH = 22, ScreenW = 256, ScreenH = 176;
 
@@ -16,13 +16,15 @@ public sealed partial class RomReader
         Columns = 0x19D0F, Attributes = 0x18400, Info = 0x19300, CommonPictures = 0x877F, MiscPictures = 0x8E7F, WorldPictures = 0xC93B;
     private const int LayoutCount = 121, FirstSolid = 0x89;
 
-    private readonly byte[] _rom;
+    // the file as it is; and as the quest played has it
+    private readonly byte[] _given;
+    private byte[] _rom;
 
     public int StartScreen => _rom[Info + 0x2F];
     public int StartX => 7;
     public int StartY => Math.Clamp((_rom[Info + 0x28] - 0x40 + 8) / 16, 1, 9);
 
-    private RomReader(byte[] rom) => _rom = rom;
+    private RomReader(byte[] rom) => _rom = _given = rom;
 
     /// <summary>The file read, or why it cannot be.</summary>
     public static RomReader Open(byte[] file, out string problem)
@@ -90,8 +92,8 @@ public sealed partial class RomReader
 
     public byte SquareAt(int screen, int x, int y) => (_squaresNow[screen] ??= SquaresOf(screen))[y * 16 + x];
 
-    /// <summary>Whether a screen's hidden way is there in the first quest (some are the second's only).</summary>
-    public bool HidesInFirstQuest(int screen) => _rom[Attributes + 0x280 + screen] >> 6 != 2;
+    /// <summary>Whether a screen's hidden way is there in the quest played (some are the first's only, some the second's).</summary>
+    public bool Hides(int screen) => _rom[Attributes + 0x280 + screen] >> 6 is var only && (only == 0 || only == Quest);
 
     /// <summary>Where a screen's stairs come out from under a rock or a grave.</summary>
     public (int X, int Y) StairsOf(int screen)

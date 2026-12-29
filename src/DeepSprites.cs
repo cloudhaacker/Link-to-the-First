@@ -370,7 +370,7 @@ public sealed class WizardWave : ModSpriteType, Strength.IShot
         s.Y += dy;
         if (++st.Age > 90) { End(s); return; }
         if (Game.World.IsIndoors && Interiors.IsOurs(Game.World.Room) && (s.X - Place.X is < 20 or > 222 || s.Y - Place.Y is < Interiors.Top + 12 or > Interiors.Top + 142)) { End(s); return; }
-        if (!st.Links) { if (s.CheckContactWithLink()) s.Remove(); return; }
+        if (!st.Links) { s.Facing = st.Way; if (Strength.Strikes(s)) s.Remove(); return; }
         foreach (var foe in Game.Actors.Sprites.ToArray())
         {
             if (foe.Slot == s.Slot || !foe.IsActive || foe.ModType is { } t && t.Untouchable || foe.Invincible || foe.HitFlash > 0) continue;

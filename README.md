@@ -5,8 +5,8 @@
 <h1 align="center">Link to the First</h1>
 
 <p align="center">
-  <b>The original NES Zelda quest, played inside the <a href="https://github.com/Lejiww/Triforge">Triforge</a> engine from your own ROM.</b><br>
-  Early test 0.21.2
+  <b>The original NES Zelda, both quests, played inside the <a href="https://github.com/Lejiww/Triforge">Triforge</a> engine from your own ROM.</b><br>
+  Early test 0.22.0
 </p>
 
 <p align="center">
@@ -19,9 +19,9 @@
   <img src="docs/images/overworld.jpg" width="800" alt="Link on the first screen of the quest, in the Zelda 3 look, with cloud shadows passing over">
 </p>
 
-The mod reads your NES Zelda ROM on your computer and builds the first quest from it: the same land, caves, dungeons and secrets, with Zelda 3's graphics and some comforts the original never had. If you would rather have it as it was, switch to the NES look and screen-by-screen scrolling.
+The mod reads your NES Zelda ROM on your computer and builds the game from it: the same land, caves, dungeons and secrets, with Zelda 3's graphics and some comforts the original never had. If you would rather have it as it was, switch to the NES look and screen-by-screen scrolling.
 
-> **This is an early test.** The whole first quest is in, from the first sword to the ending, but it has not been played from start to finish yet. Expect rough edges, and please tell us about them.
+> **This is an early test.** Both quests are in, from the first sword to the ending, but nobody has reported playing either from start to finish yet. Expect rough edges, and please tell us about them.
 
 ## What you need
 
@@ -44,6 +44,7 @@ Give the mod a profile of its own if you also play Zelda 3 in Triforge.
 **The quest**
 - All 128 screens of the overworld, with their caves, shops and hidden ways
 - All nine dungeons with their bosses, up to Ganon
+- The second quest, with its own nine dungeons, secrets and rules. It is offered after the ending, or name a new game file ZELDA
 - Zelda, and the original ending and credits run from your ROM
 - The original title, story and treasure list
 
@@ -105,7 +106,6 @@ If you use the Music packs mod, its packs show up in the list by themselves. [Mo
 
 ## What is planned
 
-- The second quest. The ending invites you to it, as the original does, but for now it puts you back at the start with everything you have.
 - A choose-your-file screen in Zelda 1's look
 - Falling rocks and Zoras
 - Bait that draws enemies

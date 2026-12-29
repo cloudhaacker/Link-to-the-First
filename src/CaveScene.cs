@@ -229,7 +229,7 @@ public sealed class CaveScene
 
     private static bool CanTake(int id) => id is not (0x1F or 0x20) || FreeBottle() != null;
 
-    // The nearest thing this game has. The bait and the keys are only counted, until something asks for them.
+    // The nearest thing this game has. The bait is only counted, until someone asks for it.
     private void Give(int id)
     {
         switch (id)
@@ -241,6 +241,7 @@ public sealed class CaveScene
             case 0x12 or 0x13: AtLeast(Game.Items[Equipment.Armor], id - 0x11); break;
             case 0x14: AtLeast(Game.Items[Equipment.Gloves], 1); break;
             case 0x15: _ctx.FileData.Set("Letter", true); break;
+            case 0x19: _ctx.FileData.Set("Keys", _ctx.FileData.Get("Keys", 0) + 1); break;
             case 0x18: Game.Link.Rupees += 1; break;
             case 0x1A: Game.Link.MaxHealth += 8; Game.Link.Heal(8); break;
             case 0x1C: AtLeast(Game.Items[Equipment.Shield], 2); break;

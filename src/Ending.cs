@@ -13,7 +13,7 @@ namespace LinkToTheFirst;
 public sealed class Ending : ModHdScreen
 {
     // Places of the program's memory
-    private const int Level = 0x10, Ready = 0x11, Mode = 0x12, Step = 0x13, Room = 0xEB, X = 0x70, Y = 0x84, Hearts = 0x66F, Ring = 0x662, Pieces = 0x671, Sword = 0x657;
+    private const int Level = 0x10, Ready = 0x11, Mode = 0x12, Step = 0x13, Room = 0xEB, X = 0x70, Y = 0x84, Hearts = 0x66F, Ring = 0x662, Pieces = 0x671, Sword = 0x657, SecondQuest = 0x62D, Lives = 0x630, Name = 0x638;
     private const int Playing = 5, Won = 0x13, Blank = 0x24;
 
     private readonly NesConsole _console;
@@ -36,7 +36,8 @@ public sealed class Ending : ModHdScreen
     /// A console brought to that moment: through its first screens, into Level 9, up from the room under Zelda's and to her side. Null: this
     /// version of the game does not get there.
     /// </summary>
-    public static NesConsole Prepare(byte[] program, int ring)
+    /// <param name="second">The second quest's end: its last page is another, with the player's name and the lives he lost.</param>
+    public static NesConsole Prepare(byte[] program, int ring, bool second = false, byte[] name = null, int lives = 0)
     {
         var c = new NesConsole(program);
         void Go(int frames, int held = 0) { c.Held = held; for (int i = 0; i < frames; i++) c.Next(false); }
@@ -51,7 +52,15 @@ public sealed class Ending : ModHdScreen
         c.Poke(X, 0x78); c.Poke(Y, 0x45);
         if (!Until(() => c.Peek(Room) == 0x32 && c.Peek(Mode) == Playing && c.Peek(Ready) == 1, 1200, 8)) return null;
         for (int i = 0; i < 600 && c.Peek(Mode) != Won; i++) { Heal(); Go(1, 8); }
-        return Until(() => c.Peek(Mode) == Won && c.Peek(Step) >= 2, 1200) ? c : null;
+        if (!Until(() => c.Peek(Mode) == Won && c.Peek(Step) >= 2, 1200)) return null;
+        if (second)
+        {
+            int file = c.Peek(0x16);
+            c.Poke(SecondQuest + file, 1);
+            c.Poke(Lives + file, Math.Min(lives, 255));
+            for (int i = 0; i < 8; i++) c.Poke(Name + file * 8 + i, name != null && i < name.Length ? name[i] : Blank);
+        }
+        return c;
     }
 
     private int Stage => c(Ready) * 16 + c(Step);

@@ -14,7 +14,7 @@ public static class Interiors
     /// <summary>The caves share one room.</summary>
     public static RoomId Cave => Game.World.Rooms.NewId(Bank);
 
-    public static bool IsOurs(RoomId? room) => room is { } r && (int)r >> 8 is >= Bank and <= Bank + 9;
+    public static bool IsOurs(RoomId? room) => room is { } r && (int)r >> 8 is >= Bank and <= Bank + 19;      // (the first quest's dungeons, then the second's)
 
     /// <summary>Link's place in his room, in pixels.</summary>
     public static int LinkX => Game.Link.X & 511;

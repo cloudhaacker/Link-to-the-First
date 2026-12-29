@@ -17,6 +17,9 @@ public sealed class DungeonSprites
     /// <summary>Frames the sword is still held back (a bubble touched Link).</summary>
     public static int SwordStopped;
 
+    /// <summary>One of the second quest's red bubbles touched him: no sword until a blue one does, or he is healed.</summary>
+    public static bool NoSword;
+
     public static bool IsOurs(ModSpriteType type) => s_ours.Contains(type);
 
     public DungeonSprites(ModContext ctx, RomReader rom)
@@ -29,7 +32,10 @@ public sealed class DungeonSprites
         Add(0x06, new Goriya("Goriya", false, rom.BlowsFor(0x06) * 2, boomerang));
         Add(0x0B, new Knight("RedKnight", SpriteId.RedSpearSoldier, 0.5, rom.BlowsFor(0x0B) * 2));
         Add(0x0C, new Knight("BlueKnight", SpriteId.BlueSwordSoldier, 0.625, rom.BlowsFor(0x0C) * 2));
-        Add(0x2B, new Bubble());
+        Add(0x2B, new Bubble(0x2B));
+        Add(0x2C, new Bubble(0x2C));
+        Add(0x2D, new Bubble(0x2D));
+        Sword = Add(0, new ThrownSword(this), Strength.SwordShot);
         Add(0x32, new Dodongo(rom));
         _own[0x31] = _own[0x32];                                             // (three of them)
         Add(0x3C, new Manhandla(rom, fireball, Add(0, new ManhandlaHand(rom), 0x3C)));
@@ -59,6 +65,9 @@ public sealed class DungeonSprites
         Add(0x3F, new GuardFire(rom));
         Game.Sprites[SpriteId.Blob].Look = new HiddenLook();
     }
+
+    /// <summary>What a skeleton of the second quest throws.</summary>
+    public ThrownSword Sword { get; }
 
     /// <summary>What a wizard casts, and Link's rod.</summary>
     public WizardWave Wave { get; }
@@ -244,13 +253,19 @@ public sealed class Knight : ModSpriteType
     }
 }
 
-/// <summary>Does not hurt: Link cannot use his sword for a while after its touch. Nothing beats it.</summary>
+/// <summary>
+/// Does not hurt: Link cannot use his sword for a while after its touch. Nothing beats it. The second quest's red ones take the sword
+/// away for good, its blue ones give it back.
+/// </summary>
 public sealed class Bubble : ModSpriteType
 {
     private sealed class State { public Walk Walk = new(); }
     private readonly Dictionary<int, SpriteFrame> _frames = new();
 
-    public override string Id => "Bubble";
+    private readonly int _kind;
+    public Bubble(int kind) => (_kind, Id) = (kind, kind switch { 0x2C => "BlueBubble", 0x2D => "RedBubble", _ => "Bubble" });
+
+    public override string Id { get; }
     public override int Health => 255;
     public override int ContactDamage => 0;
     public override bool Untouchable => true;
@@ -260,17 +275,43 @@ public sealed class Bubble : ModSpriteType
         s.Data<State>().Walk.Step(s, 1, 0.25);
         if (Math.Abs(Game.Link.X - s.X) < 12 && Math.Abs(Game.Link.Y + 8 - s.Y - 8) < 12)
         {
-            if (DungeonSprites.SwordStopped < 100) s.PlaySound(SoundEffect.MagicDrain);
-            DungeonSprites.SwordStopped = 160;
+            if (_kind == 0x2B)
+            {
+                if (DungeonSprites.SwordStopped < 100) s.PlaySound(SoundEffect.MagicDrain);
+                DungeonSprites.SwordStopped = 160;
+            }
+            else if (DungeonSprites.NoSword != (_kind == 0x2D))
+            {
+                DungeonSprites.NoSword = _kind == 0x2D;
+                s.PlaySound(_kind == 0x2D ? SoundEffect.MagicDrain : SoundEffect.Chime);
+            }
         }
     }
 
     public override void Draw(Sprite s)
     {
-        if (Art.Nes) { Game.Graphics.DrawWorld(DungeonSprites.Classic.Of(0x2B, 0, 1, false, s.Age >> 1 & 3), 0, s.X, s.Y); return; }
+        if (Art.Nes) { Game.Graphics.DrawWorld(DungeonSprites.Classic.Of(0x2B, 0, 1, false, _kind == 0x2B ? s.Age >> 1 & 3 : _kind - 0x2B), 0, s.X, s.Y); return; }
         int frame = s.Age / 4 % 6;
         if (!_frames.TryGetValue(frame, out var picture)) _frames[frame] = picture = Game.Sprites[SpriteId.AntiFairy].Pictures.Frame(frame);
-        picture?.Draw(s.X, s.Y);
+        if (picture == null) return;
+        if (_kind == 0x2B) { picture.Draw(s.X, s.Y); return; }
+        if (!_tinted.TryGetValue(frame, out var own)) _tinted[frame] = own = Tinted(picture.Image, _kind == 0x2D);
+        Game.Graphics.DrawWorld(own, 0, s.X + picture.OriginX, s.Y + picture.OriginY, 2);
+    }
+
+    // The same picture in reds or in blues, as light and as dark.
+    private readonly Dictionary<int, ModImage> _tinted = new();
+    private static ModImage Tinted(ModImage from, bool red)
+    {
+        var px = new uint[from.Width * from.Height];
+        for (int i = 0; i < px.Length; i++)
+        {
+            uint c = from.GetPixel(i % from.Width, i / from.Width);
+            if (c >> 24 == 0) continue;
+            uint light = Math.Max(c & 255, Math.Max(c >> 8 & 255, c >> 16 & 255)), low = light * light / 255 * (light > 230 ? 4u : 1u) / 5, mid = light * (light > 230 ? 4u : 2u) / 5;
+            px[i] = c & 0xFF000000 | (red ? low << 16 | low << 8 | light : light << 16 | mid << 8 | low);
+        }
+        return new ModImage(from.Width, from.Height, px);
     }
 }
 
@@ -300,6 +341,7 @@ public sealed class ThrownBoomerang : ModSpriteType
         var st = s.Data<State>();
         (st.Way, st.FromX, st.FromY) = (way, from.X, from.Y);
         s.BlockedByShield = true;
+        s.Facing = way;
     });
 
     public override void Update(Sprite s)
@@ -308,8 +350,9 @@ public sealed class ThrownBoomerang : ModSpriteType
         st.Age++;
         if (st.Age < 40) (s.VelocityX, s.VelocityY) = Ways.Speed(st.Way, Math.Max(4, 34 - st.Age / 2));
         else s.SetVelocityToward(st.FromX, st.FromY, 28);
+        s.Facing = st.Age < 40 ? st.Way : st.Way switch { Facing.Up => Facing.Down, Facing.Down => Facing.Up, Facing.Left => Facing.Right, _ => Facing.Left };
         s.Move();
-        if (s.CheckContactWithLink()) st.Age = Math.Max(st.Age, 40);
+        if (Strength.Strikes(s)) st.Age = Math.Max(st.Age, 40);
         if (st.Age > 140 || st.Age > 44 && Math.Abs(s.X - st.FromX) < 6 && Math.Abs(s.Y - st.FromY) < 6) s.Remove();
     }
 
@@ -317,6 +360,57 @@ public sealed class ThrownBoomerang : ModSpriteType
     {
         int turn = s.Data<State>().Age >> 2 & 3;
         Game.Graphics.DrawWorld(_image, 0, s.X + 4, s.Y, 2, turn is 1 or 2, turn >= 2);
+    }
+}
+
+/// <summary>A sword that flies straight on, with the color changing as the first game has it. Only the magic shield stops it.</summary>
+public sealed class ThrownSword : ModSpriteType
+{
+    private sealed class State { public Facing Way; }
+    private const int Speed = 3;
+
+    private readonly DungeonSprites _things;
+    private readonly Dictionary<Facing, ModImage> _images = new();
+    public ThrownSword(DungeonSprites things) => _things = things;
+
+    public override string Id => "ThrownSword";
+    public override int ContactDamage => 1;
+    public override int Health => 255;
+    public override bool Untouchable => true;
+
+    public void Throw(Sprite from, Facing way) => Spawn(from.X, from.Y, s =>
+    {
+        s.Data<State>().Way = way;
+        s.BlockedByShield = Game.Items[Equipment.Shield].Level >= 2;
+        s.Facing = way;
+        s.PlaySound(SoundEffect.SwordBeam);
+    });
+
+    public override void Update(Sprite s)
+    {
+        var (dx, dy) = Ways.Speed(s.Data<State>().Way, Speed);
+        (s.X, s.Y) = (s.X + dx, s.Y + dy);
+        if (Strength.Strikes(s) || s.Age > 200 || s.X - Place.X is < 24 or > 226 || s.Y - Place.Y is < Interiors.Top + 16 or > Interiors.Top + 146) s.Remove();
+    }
+
+    public override void Draw(Sprite s)
+    {
+        var way = s.Data<State>().Way;
+        if (Art.Nes) { DungeonSprites.Classic.Sword(s.X, s.Y, way, s.Age >> 1 & 3, 2); return; }
+        if (!_images.TryGetValue(way, out var image)) _images[way] = image = Turned(_things.Item(0x01, false), way);
+        Game.Graphics.DrawWorld(image, 0, s.X, s.Y, 2, false, false, (s.Age & 2) != 0);
+    }
+
+    // The item's picture has it point up.
+    private static ModImage Turned(ModImage from, Facing way)
+    {
+        int n = from.Width, h = from.Height, side = Math.Max(n, h);
+        uint At(int x, int y) { x -= (side - n) / 2; y -= (side - h) / 2; return x < 0 || y < 0 || x >= n || y >= h ? 0 : from.GetPixel(x, y); }
+        var px = new uint[side * side];
+        for (int y = 0; y < side; y++)
+            for (int x = 0; x < side; x++)
+                px[y * side + x] = way switch { Facing.Up => At(x, y), Facing.Down => At(x, side - 1 - y), Facing.Right => At(y, side - 1 - x), _ => At(y, x) };
+        return new ModImage(side, side, px);
     }
 }
 
@@ -340,6 +434,7 @@ public sealed class Fireball : ModSpriteType, Strength.IShot
         double dx = Game.Link.X - x, dy = Game.Link.Y + 4 - y, far = Math.Max(1, Math.Sqrt(dx * dx + dy * dy));
         (st.X, st.Y, st.DX, st.DY, st.Drift, st.Kind) = (x, y, dx / far * 1.75, dy / far * 1.75, drift, kind);
         s.BlockedByShield = Game.Items[Equipment.Shield].Level >= 2;     // (the magic one)
+        s.Facing = Math.Abs(dx) > Math.Abs(dy) ? dx < 0 ? Facing.Left : Facing.Right : dy < 0 ? Facing.Up : Facing.Down;     // (he stops it facing the way it comes from)
     });
 
     public override void Update(Sprite s)
@@ -348,7 +443,7 @@ public sealed class Fireball : ModSpriteType, Strength.IShot
         st.X += st.DX;
         st.Y += st.DY + st.Drift * 0.5;
         (s.X, s.Y) = ((int)st.X, (int)st.Y);
-        if (s.CheckContactWithLink() || ++st.Age > 200 || s.X - Place.X is < 24 or > 226 || s.Y - Place.Y is < Interiors.Top + 16 or > Interiors.Top + 146) s.Remove();
+        if (Strength.Strikes(s) || ++st.Age > 200 || s.X - Place.X is < 24 or > 226 || s.Y - Place.Y is < Interiors.Top + 16 or > Interiors.Top + 146) s.Remove();
     }
 
     public override void Draw(Sprite s) => Game.Graphics.DrawWorld(_image, 0, s.X + 4, s.Y, 2, (s.Data<State>().Age >> 2 & 1) != 0);

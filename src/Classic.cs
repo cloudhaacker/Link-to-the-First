@@ -39,7 +39,8 @@ public sealed class Classic
         Foe(SpriteId.ArmosStatue, 0x1E, (s, k, p) => Put(s, Of(k, s.VelocityY < 0 ? 1 + Step(s, 3) * 2 : Step(s, 3) * 2, 0, false), p));
         Foe(SpriteId.Stalfos, 0x2A, (s, k, p) => Put(s, Of(k, 0, 1, false), p, Step(s, 3) != 0));
         Foe(SpriteId.Keese, 0x1B, (s, k, p) => Put(s, Of(k, s.VelocityX == 0 && s.VelocityY == 0 ? 1 : Step(s, 2), 1, true), p));
-        Foe(SpriteId.Rope, 0x28, (s, k, p) => Put(s, Of(k, Step(s, 3), 1, false), p, s.VelocityX != 0 ? s.VelocityX < 0 : s.Facing == Facing.Left));
+        // (the second quest's flash: they are harder to beat)
+        Foe(SpriteId.Rope, 0x28, (s, k, p) => Put(s, Of(k, Step(s, 3), 1, false, _rom.Quest == 2 ? Clock & 3 : -1), p, s.VelocityX != 0 ? s.VelocityX < 0 : s.Facing == Facing.Left));
         Foe(SpriteId.Gibdo, 0x30, (s, k, p) => Put(s, Of(k, 0, 3, false), p, Step(s, 3) != 0));
         Foe(SpriteId.Blob, 0x13, (s, k, p) =>
         {
@@ -161,7 +162,7 @@ public sealed class Classic
         else Game.Graphics.DrawWorld(Pair(0x86, colors, false), 0, a.X, a.Y - (a is Ancilla ? 4 : 0), p, a.Facing == Facing.Left);
     }
 
-    private void Sword(int x, int y, Facing way, int colors, int p)
+    public void Sword(int x, int y, Facing way, int colors, int p)
     {
         if (way is Facing.Up or Facing.Down) Game.Graphics.DrawWorld(Piece(0x20, colors), 0, x + 4, y, p, false, way == Facing.Down);
         else Game.Graphics.DrawWorld(Pair(0x82, colors, false), 0, x, y, p, way == Facing.Left);

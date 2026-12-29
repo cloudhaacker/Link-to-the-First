@@ -33,7 +33,10 @@ public static class Strength
         (s_rom, s_here) = (rom, here);
         Game.Events.Player.Damaging.Subscribe(e =>
         {
-            if (!s_on || e.Attacker is not { } s || e.Amount <= 0 || KindOf(s) is not (> 0 and var kind)) return;
+            // (a shot is gone as it strikes, and the hurt comes a moment later)
+            int kind = !s_on || e.Amount <= 0 ? 0 : e.Attacker is { } s && KindOf(s) is > 0 and var known ? known : s_struck.Ago > 0 ? s_struck.Kind : 0;
+            s_struck = default;
+            if (kind <= 0) return;
             e.Amount = On(kind);
             if (e.Amount == 0) e.Cancel = true;
         });
@@ -49,9 +52,20 @@ public static class Strength
         });
     }
 
+    private static (int Kind, int Ago) s_struck;
+    /// <summary>A shot that is used up by what it hits: whether it has hit Link. His shield stops it if he faces it (and it is one that can be stopped).</summary>
+    public static bool Strikes(Sprite shot)
+    {
+        int kind = KindOf(shot);
+        if (!shot.CheckContactWithLink()) return false;
+        s_struck = (kind, 4);
+        return true;
+    }
+
     /// <summary>Each frame: the engine's tables of what a weapon does are the mod's while Link is in this quest, and only then.</summary>
     public static void Update()
     {
+        if (s_struck.Ago > 0) s_struck.Ago--;
         bool on = s_here?.Invoke() == true;
         if (on == s_on) return;
         s_on = on;
@@ -128,7 +142,7 @@ public static class Strength
     {
         SpriteId.OctorokRock => Rock, SpriteId.Arrow => Arrow, SpriteId.ArmosStatue => 0x1E, SpriteId.Poe => 0x22, SpriteId.Octorok => 0x07, SpriteId.Moblin => 0x04,
         SpriteId.Lynel => 0x02, SpriteId.Tektite => 0x0E, SpriteId.Leever => 0x10, SpriteId.Ropa => 0x1A, SpriteId.Blob => 0x15, SpriteId.Keese => 0x1B,
-        SpriteId.Rope => 0x28, SpriteId.Stalfos => 0x2A, SpriteId.Gibdo => 0x30, SpriteId.MiniMoldorm => 0x41, SpriteId.KodongoFire => SwordShot, _ => 0
+        SpriteId.Rope => 0x28, SpriteId.Stalfos => 0x2A, SpriteId.Gibdo => 0x30, SpriteId.MiniMoldorm => 0x41, SpriteId.BlueZazak => SwordShot, _ => 0
     };
 
     /// <summary>One of the engine's own, once it has set him up: as strong as in the first game.</summary>

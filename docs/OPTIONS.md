@@ -27,6 +27,15 @@ For the most classic experience: **Screen by screen**, **NES**, **Flat** light a
 | **Magic meter** | **Hidden** / Shown | Zelda 1 has no magic, so nothing here uses it. |
 | **Dark rooms** | **Until the candle burns** / Never | Some dungeon rooms are dark until you light your candle in them. Never turns that off, from the next room on. |
 
+## The second quest
+
+The same land with other dungeons, other secrets and tougher enemies. Each game file plays one quest or the other.
+
+- **After the ending** the game asks whether you want to begin it. If you say no, you can do it later here.
+- **Begin it in this game file** opens once you have found Zelda. Link starts over with three hearts and no sword, and that file's first quest is gone, as in Zelda 1. Copy the file on the file select first if you want to keep it.
+- **New game files**: **The first quest** / The second quest. Which one a new file starts.
+- A new file named **ZELDA** always starts the second quest, as in Zelda 1.
+
 ## Light indoors
 
 | Choice | What it does |

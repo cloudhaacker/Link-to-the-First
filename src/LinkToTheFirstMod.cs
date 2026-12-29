@@ -6,16 +6,16 @@ namespace LinkToTheFirst;
 /// Turns the player's own NES cartridge file into a world to walk in. The whole overworld, its caves and
 /// its nine dungeons, in its own look or in Zelda 3's. Idea, design and tests: cloudhaacker. Code: Claude (AI).
 /// </summary>
-public sealed class LinkToTheFirstMod : Mod
+public sealed partial class LinkToTheFirstMod : Mod
 {
     public override string Id => "LinkToTheFirst";
     public override string Name => "Link to the First";
-    public override Version Version => new(0, 21, 2);
+    public override Version Version => new(0, 22, 0);
     public override string Author => "cloudhaacker, Claude AI";
-    public override string Description => "EARLY TEST. The first quest of the original NES game, played inside Triforge: the whole overworld, all nine dungeons and the ending. "
+    public override string Description => "EARLY TEST. The original NES game, played inside Triforge: the whole overworld, both quests with their nine dungeons each, and the endings. "
         + "Play it in Zelda 3's look or in the classic NES look, scrolling smoothly or screen by screen, and switch at any time. Maps that fill in as you explore, optional hints, saves that go on where you stopped, achievements of its own.\n\n"
         + "You need your own NES ROM file (.nes, the original USA version works best): the mod asks for it once and copies it into its folder on your computer. No ROM and no game graphics, music or text are included, and please don't ask for them. It does not use the Internet.\n\n"
-        + "It is not finished: the second quest is not in, and nobody has reported a full playthrough yet. Give it a profile of its own and start a new game file.\n\n"
+        + "It is not finished, and nobody has reported a full playthrough yet. Give it a profile of its own and start a new game file.\n\n"
         + "Ideas, design and testing by cloudhaacker. All of the code by Claude, Anthropic's AI. A fan project, not made or approved by Nintendo.";
     public override string Website => "https://github.com/cloudhaacker/Link-to-the-First";
     public override void LoadServer(ModServer server) { }
@@ -66,7 +66,7 @@ public sealed class LinkToTheFirstMod : Mod
         _world.SetMusic(Land, MusicTrack.LightWorld);
         _land = song => Game.World.ModWorld == _world ? MusicTrack.LightWorld : _landBefore?.Invoke(song) ?? song;
         KeepSongs();
-        Game.Events.Input.Read.Subscribe(e => { if (DungeonSprites.SwordStopped > 0) { DungeonSprites.SwordStopped--; e.Held &= ~Buttons.B; } _held = e.Held; if (UnderOurs) e.Held &= ~Buttons.X; });
+        Game.Events.Input.Read.Subscribe(e => { if (DungeonSprites.SwordStopped > 0) { DungeonSprites.SwordStopped--; e.Held &= ~Buttons.B; } if (DungeonSprites.NoSword) e.Held = WithoutSword(e.Held); _held = e.Held; if (UnderOurs) e.Held &= ~Buttons.X; });
         Game.Events.World.MapOpening.Subscribe(e => { if (_rom != null && e.World == _world) { e.Cancel = true; OpenMap(null); } });
         Game.Events.Game.FileStarted.Subscribe(_ => FileStarted());
         Game.Events.Frame.Ended.Subscribe(_ => AfterFrame());
@@ -81,7 +81,7 @@ public sealed class LinkToTheFirstMod : Mod
         _music.KeepRecordings(Game.World.ModWorld == _world || UnderOurs);
     }
 
-    private ModMenu Menu() => new ModMenu("Link to the First", "Early test 0.21")
+    private ModMenu Menu() => new ModMenu("Link to the First", "Early test 0.22")
         .Text(() => _status)
         .Choice("Scrolling", new[] { "Smooth", "Screen by screen" }, () => ByScreen ? 1 : 0, v => _ctx.Settings.Set("ByScreen", v == 1),
             "Or press L and R together while playing. Smooth follows Link. Screen by screen stays still until he walks off the edge, and plays in 4:3.")
@@ -108,6 +108,7 @@ public sealed class LinkToTheFirstMod : Mod
         .Submenu("Hints", () => _hints.Menu(), "A chime when a secret is near, and signs on the maps where one is. All off at first.")
         .Submenu("Music", () => _music.Menu(), "Zelda 1's own songs from your ROM, Zelda 3's, or your own sets of music: what plays where, and a player to compare them.")
         .Submenu("Sound effects", () => _sounds?.Menu() ?? new ModMenu("Sound effects", "").Text("Choose your ROM first."), "Zelda 1's own from your ROM or Zelda 3's, all of them or a kind at a time.")
+        .Submenu("The second quest", SecondQuest, "Other dungeons and other secrets on the same land. It opens once you have found Zelda, as in Zelda 1, or from here for new game files.")
         .Text("Unzip the ROM first. Then go back and start a NEW game file.");
 
     // ---- The maps
@@ -190,7 +191,7 @@ public sealed class LinkToTheFirstMod : Mod
             _ctx.LogWarning(problem);
             return false;
         }
-        _look = new Look(rom);
+        _look = _lookOf[1] = new Look(rom);
         Lay();
         // dark and solid all around the maps
         Dark(Land, 0, 0, 4096, TopPx);
@@ -198,16 +199,7 @@ public sealed class LinkToTheFirstMod : Mod
         for (int s = 0; s < 128; s++)
         {
             if (s % 16 == 0) _ctx.Progress("The overworld", s, 128);
-            var map = rom.Screen(s);
-            int sx = s % 16, sy = s / 16;
-            Walls(rom, Land, sx * RomReader.ScreenW, TopPx + sy * RomReader.ScreenH, map);
-            for (int y = 0; y < 11; y++)
-                for (int x = 0; x < 16; x++)
-                    if (IsWayIn(map, x, y) && rom.InsideOf(s) != 0)
-                    {
-                        _waysIn[(sx * 16 + x, Top + sy * 11 + y)] = s;
-                        Game.World.Tiles.SetOutdoors(_world, (sx * 16 + x) * 16, (Top + sy * 11 + y) * 16, 2, 2, TileBehavior.Floor);
-                    }
+            LayScreen(rom, s);
         }
         var inside = rom.Cave();
         Interiors.Make(Interiors.Cave, (x, y) => rom.IsSolid(inside[y * RomReader.TilesW + x]));
@@ -218,13 +210,7 @@ public sealed class LinkToTheFirstMod : Mod
         _recorder = _ctx.RegisterItem(new Recorder(() => foes.Item(0x05, Nes), Played));
         foes.Wave.Burns = () => _ctx.FileData.Get("Book", false);
         _rod = _ctx.RegisterItem(new MagicRod(() => foes.Item(0x10, Nes), foes.Wave));
-        foreach (int level in new[] { 1, 2, 3, 4, 5, 6, 7, 8, 9 })
-        {
-            var dungeon = _dungeons[level] = new Dungeon(_ctx, rom, level, foes, () => Out(_ctx.FileData.Get("OutX", StartTileX), _ctx.FileData.Get("OutY", StartTileY)));
-            (dungeon.Recorder, dungeon.Rod, dungeon.PlayOver) = (_recorder, _rod, _music.PlayOver);
-            (dungeon.Nearly, dungeon.Freed, dungeon.KingSong, dungeon.FreeSong) = (GetReady, TheEnd, () => Own(OriginalMusic.Ganon), () => Own(OriginalMusic.Triforce));
-            _ctx.Log($"Level {level}: {dungeon.RoomCount} rooms");
-        }
+        Dig(rom, foes);
         _music.Songs = new OriginalMusic(_ctx, rom.Program);
         _sounds = new Sounds(_ctx, rom.Program, () => Nes);
         _crossing = new Crossing(_ctx, rom, TopPx, (x, y, solid) => Game.World.Tiles.SetOutdoors(_world, x * 16, TopPx + y * 16, 2, 2, solid ? TileBehavior.Solid : TileBehavior.Floor));
@@ -234,7 +220,7 @@ public sealed class LinkToTheFirstMod : Mod
         Strength.Begin(_ctx, rom, () => (int)Game.World.Module >= 5 && (Game.World.ModWorld == _world || UnderOurs));
         _secrets = new Secrets(_ctx, rom, TopPx, Changed, PieceOf);
         _feats = new Feats(_ctx, rom, foes, _dungeons, _secrets, _recorder, _rod, IsOurs);
-        foreach (var d in _dungeons.Values) d.Feats = _feats;
+        foreach (var d in _dug.Values) d.Feats = _feats;
         Game.Events.Player.Damaged.Subscribe(_ => DungeonHere?.Hurt());
         // what a sword throws strikes as hard as that sword, as in the first game: the engine gives it the first one's strength
         Game.Events.Sprites.Damaging.Subscribe(e =>
@@ -260,6 +246,7 @@ public sealed class LinkToTheFirstMod : Mod
         Game.Story.NewFile.SetEquipment(Equipment.Shield, 1);
         _rom = rom;
         _caveDoor = Game.World.Entrances.Add(Interiors.Cave, CaveDoorX, CaveDoorY, null, MusicTrack.Cave);
+        DigSecond(rom, foes);
         _status = "Your ROM is imported.";
         _ctx.Log($"Imported: 128 screens, {_waysIn.Count} tiles that lead inside, {_secrets.Count} hidden ways");
         return true;
@@ -330,6 +317,10 @@ public sealed class LinkToTheFirstMod : Mod
         if (_rom == null) return;
         (_back, _spot, _fellIn) = (null, default, null);
         _hints.Forget();
+        DungeonSprites.NoSword = false;
+        if (_ctx.FileData.IsNewFile && (NewFilesBeginSecond || IsNamedZelda())) _ctx.FileData.Set("Quest", 2);
+        _offer = _begin = false;
+        KeepQuest();
         BeginAt(_start);
         if (_ctx.FileData.IsNewFile || !Resumes || _ctx.FileData.Get("Place", "") is not { Length: > 0 } place) return;
         _secrets.Sync();                                             // the land as this file has it
@@ -395,7 +386,10 @@ public sealed class LinkToTheFirstMod : Mod
         if (_end != null) return;
         int ring = Math.Min(2, Game.Items[Equipment.Armor].Level);
         var program = _rom.Program;
-        _end = Task.Run(() => { try { return Ending.Prepare(program, ring); } catch (Exception) { return null; } });
+        bool second = _rom.Quest == 2;
+        var name = NameOfFile();
+        int lives = _ctx.FileData.Get("Lost", 0);
+        _end = Task.Run(() => { try { return Ending.Prepare(program, ring, second, name, lives); } catch (Exception) { return null; } });
     }
 
     private void TheEnd()
@@ -414,6 +408,7 @@ public sealed class LinkToTheFirstMod : Mod
         DungeonHere?.Leave();
         Game.Link.Heal(Game.Link.MaxHealth);
         Out(StartTileX, StartTileY, false);
+        _offer = true;
     }
 
     private Secrets _secrets;
@@ -479,18 +474,8 @@ public sealed class LinkToTheFirstMod : Mod
     // A screen's squares are others: what stops Link, the ways in, the pictures.
     private void Changed(int s)
     {
-        var map = _rom.Screen(s);
         int sx = s % 16, sy = s / 16;
-        Walls(_rom, Land, sx * RomReader.ScreenW, TopPx + sy * RomReader.ScreenH, map);
-        for (int y = 0; y < 11; y++)
-            for (int x = 0; x < 16; x++)
-            {
-                var at = (sx * 16 + x, Top + sy * 11 + y);
-                _waysIn.Remove(at);
-                if (!IsWayIn(map, x, y) || _rom.InsideOf(s) == 0) continue;
-                _waysIn[at] = s;
-                Game.World.Tiles.SetOutdoors(_world, at.Item1 * 16, at.Item2 * 16, 2, 2, TileBehavior.Floor);
-            }
+        LayScreen(_rom, s);
         _look.Refresh(s);
         LandMapScreen.Forget(s);
         if (!_laidNes)
@@ -645,6 +630,9 @@ public sealed class LinkToTheFirstMod : Mod
         _opening?.Update(_held);
         if (_rom != null)
         {
+            KeepQuest();
+            CountLives();
+            GatherKeys();
             Rules();
             Strength.Update();
             if (Game.World.ModWorld == _world && !Game.World.IsIndoors) Enemies.Settle();
@@ -669,6 +657,7 @@ public sealed class LinkToTheFirstMod : Mod
         if (_fellIn is { } again && Game.World.IsPlaying && !Game.World.IsIndoors && Game.World.ModWorld == _world)
         {
             _fellIn = null;
+            DungeonSprites.NoSword = false;
             _bound = again.Level;
             again.Enter();
             return;
@@ -709,6 +698,7 @@ public sealed class LinkToTheFirstMod : Mod
             Note("LandSeen", ScreenAt(Game.Link.X + 8, Game.Link.Y + 12));
             _secrets.Update(_held);
             KeepSpot();
+            if (Offers()) return;
             int on = ScreenAt(Game.Link.X + 8, Game.Link.Y + 12);
             _hints.Update(on, () => _secrets.StillHidden().Where(h => h.S == on).Select(h => h.What), p => p >= 0x100 || Math.Max(Math.Abs(p % 16 - on % 16), Math.Abs(p / 16 - on / 16)) > 1);
             if (Game.World.FrameCounter % 8 == 0) Enemies.SendAway();
@@ -783,6 +773,7 @@ public sealed class LinkToTheFirstMod : Mod
     private void Inside()
     {
         UnderRoof();
+        if (_begin && Game.Link.State == LinkState.Ground) { DungeonHere?.Leave(); BeginSecond(); return; }
         bool arrived = _arriving;
         if (_arriving && Game.World.Room is { } here) Interiors.Arrived(here);
         _arriving = false;
