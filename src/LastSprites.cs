@@ -20,7 +20,7 @@ public sealed class Patra : ModSpriteType
 
     public override string Id { get; }
     public override int Health { get; }
-    public override int ContactDamage => 2;
+    public override int ContactDamage => 1;
     public override bool StaysOffScreen => true;
     public override HitBoxShape? HitBoxShape => Triforge.Api.HitBoxShape.Box16x16;
 
@@ -63,7 +63,7 @@ public sealed class PatraEye : ModSpriteType
 
     public override string Id => "PatraEye";
     public override int Health { get; }
-    public override int ContactDamage => 2;
+    public override int ContactDamage => 1;
     public override bool StaysOffScreen => true;
     public override HitBoxShape? HitBoxShape => Triforge.Api.HitBoxShape.Box16x16;
     internal Sprite Grow(int x, int y) => Spawn(x, y);
@@ -96,7 +96,7 @@ public sealed class Lanmola : ModSpriteType
 
     public override string Id { get; }
     public override int Health => Whole;
-    public override int ContactDamage => 2;
+    public override int ContactDamage => 1;
     public override bool StaysOffScreen => true;
     public override HitBoxShape? HitBoxShape => Triforge.Api.HitBoxShape.Box16x16;
 
@@ -149,7 +149,7 @@ public sealed class LanmolaRing : ModSpriteType
 
     public override string Id => "LanmolaRing";
     public override int Health => 200;
-    public override int ContactDamage => 2;
+    public override int ContactDamage => 1;
     public override bool StaysOffScreen => true;
     public override HitBoxShape? HitBoxShape => Triforge.Api.HitBoxShape.Box16x16;
     internal Sprite Grow(int x, int y) => Spawn(x, y);
@@ -179,7 +179,7 @@ public sealed class GuardFire : ModSpriteType
 
     public override string Id => "GuardFire";
     public override int Health { get; }
-    public override int ContactDamage => 2;
+    public override int ContactDamage => 1;
     public override HitBoxShape? HitBoxShape => Triforge.Api.HitBoxShape.Box16x16;
 
     public override void Update(Sprite s)
@@ -241,7 +241,7 @@ public sealed class Ganon : ModSpriteType
 
     public override string Id => "Ganon";
     public override int Health => _strength + Kept;
-    public override int ContactDamage => 4;
+    public override int ContactDamage => 1;
     public override bool StaysOffScreen => true;
     public override HitBoxShape? HitBoxShape => Triforge.Api.HitBoxShape.Box32x29;
 
@@ -284,7 +284,7 @@ public sealed class Ganon : ModSpriteType
                 if (--st.Fire <= 0)
                 {
                     st.Fire = 48 + Random.Shared.Next(32);
-                    _fireball.Shoot(s.X + 8, s.Y + 8, 0);
+                    _fireball.Shoot(s.X + 8, s.Y + 8, 0, Strength.BossFire);
                     s.PlaySound(SoundEffect.EnemyFireball);
                 }
                 break;

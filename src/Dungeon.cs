@@ -706,6 +706,7 @@ public sealed class Dungeon
             {
                 if (!f.Ready && s.IsActive) { f.Ready = true; _sprites.Ready(f.Kind, s); }
                 (f.X, f.Y) = (s.X - Place.X, s.Y - Place.Y);
+                if (f.Ready && s.StunTimer > 0 && Strength.IsFrail(f.Kind) && DungeonSprites.GameOwn(f.Kind) != null) { s.Kill(); continue; }
                 if (InCellar || f.Kind == Hands || !f.Counts) continue;
                 // they don't walk out by the doors
                 int nx = Math.Clamp(f.X, 28, 212), ny = Math.Clamp(f.Y, Top + 18, Top + 130);
@@ -718,8 +719,9 @@ public sealed class Dungeon
             bool leader = _room.Secret == 2 && _alive[0] == f;
             _alive.Remove(f);
             if (f.Listed) _beaten[_at] = _beaten.GetValueOrDefault(_at) + 1;
-            if (f.Kind is 0x13 or 0x14) foreach (int side in new[] { -6, 6 }) Spawn(0x15, f.X + side, f.Y, true, false);   // it falls in two
-            if (f.Kind == 0x12) foreach (int side in new[] { -8, 8 }) Spawn(0x1C, f.X + side, f.Y, true, false);         // two red bats
+            bool two = Strength.FellInTwo(s);
+            if (two && f.Kind == 0x13) foreach (int side in new[] { -6, 6 }) Spawn(0x15, f.X + side, f.Y, true, false);   // it falls in two
+            if (two && f.Kind == 0x12) foreach (int side in new[] { -8, 8 }) Spawn(0x1C, f.X + side, f.Y, true, false);         // two red bats
             if (leader) foreach (var other in _alive) if (other.Sprite.Exists) other.Sprite.Kill();
         }
         if (InCellar) return;

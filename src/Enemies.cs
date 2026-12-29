@@ -24,7 +24,6 @@ public static class Enemies
     public static string Place(ModContext ctx, RomReader rom, ModWorld world, WorldCell land, int top)
     {
         s_places.Clear();
-        var blows = new Dictionary<SpriteId, int>();
         int placed = 0, left = 0;
         for (int s = 0; s < 128; s++)
         {
@@ -37,11 +36,8 @@ public static class Enemies
                 world.AddSprite(land, s % 16 * 16 + x, top + s / 16 * 11 + y, id);
                 s_places[((s % 16 * 16 + x) * 16, (top + s / 16 * 11 + y) * 16)] = (id, s, enemy);
                 placed++;
-                if (id != SpriteId.Fairy) blows[id] = Math.Max(blows.GetValueOrDefault(id), rom.BlowsFor(enemy));
             }
         }
-        foreach (var (id, n) in blows) Game.Sprites[id].Health = n * 2;     // the first sword takes 2
-        Game.Sprites[SpriteId.Lynel].ContactDamage = 2;                      // a heart: he is met early, with three
         Game.Sprites[SpriteId.Leever].Look = new HiddenLook();
         Game.Graphics.FitSprites(Game.Data.AssetsFile);              // each with its own graphics, wherever it is
         return $"{placed} enemies placed, {left} left out";
@@ -55,11 +51,25 @@ public static class Enemies
     private static readonly List<int> s_visited = new();                       // the last screens Link was on
     private const int Remembered = 6;
 
+    private static readonly Dictionary<int, Sprite> s_new = new();             // not set up by the game yet
+
+    /// <summary>Each frame on the land: who has just come is given his strength.</summary>
+    public static void Settle()
+    {
+        foreach (var (slot, s) in s_new.ToArray())
+        {
+            if (s.Exists && !s.IsActive && s.State == SpriteState.Initializing) continue;
+            s_new.Remove(slot);
+            if (s.Exists && s.IsActive) Strength.Set(s, Strength.KindOf(s));
+        }
+    }
+
     public static void Follow(ModWorld world)
     {
         Game.Events.Sprites.Spawned.Subscribe(e =>
         {
             if (Game.World.ModWorld != world || Game.World.IsIndoors) return;
+            if (e.Sprite.ModType == null) s_new[e.Sprite.Slot] = e.Sprite;
             if (s_places.TryGetValue((e.Sprite.X, e.Sprite.Y), out var p) && p.Id == e.Sprite.GameType) { s_out[e.Sprite.Slot] = (e.Sprite.X, e.Sprite.Y); Classic.Kinds[e.Sprite.Slot] = p.Enemy; }
             else { s_out.Remove(e.Sprite.Slot); Classic.Kinds.Remove(e.Sprite.Slot); }
         });
@@ -69,7 +79,7 @@ public static class Enemies
             var p = s_places[at];
             s_beaten.Add((p.Id, at.X, at.Y, p.Screen));
         });
-        Game.Events.World.AreaEntered.Subscribe(_ => { s_beaten.Clear(); s_out.Clear(); s_visited.Clear(); });    // the area loaded again: all of them are there
+        Game.Events.World.AreaEntered.Subscribe(_ => { s_beaten.Clear(); s_out.Clear(); s_new.Clear(); s_visited.Clear(); });    // the area loaded again: all of them are there
     }
 
     /// <summary>

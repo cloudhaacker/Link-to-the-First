@@ -3,7 +3,7 @@ namespace LinkToTheFirst;
 /// <summary>Which enemies the player's file puts on each screen, and where.</summary>
 public sealed partial class RomReader
 {
-    private const int EnemyLists = 0x1473F, EnemyBank = 0x14000, Places = 0x1464E, PlaceCount = 9, Health = 0x1FB4E, Counts = Info + 0x24, FirstList = 0x62;
+    private const int EnemyLists = 0x1473F, EnemyBank = 0x14000, Places = 0x1464E, PlaceCount = 9, Health = 0x1FB4E, Counts = Info + 0x24, FirstList = 0x62, Hurts = 0x72BA;
 
     /// <summary>A screen's enemies, by the file's own numbers.</summary>
     public int[] EnemiesOf(int screen)
@@ -21,6 +21,16 @@ public sealed partial class RomReader
     {
         int pair = _rom[Health + enemy / 2];
         return Math.Max(1, enemy % 2 == 0 ? pair >> 4 : pair & 15);
+    }
+
+    /// <summary>Not even one: whatever touches it beats it, the boomerang too.</summary>
+    public bool HasNoHealth(int enemy) => (enemy % 2 == 0 ? _rom[Health + enemy / 2] >> 4 : _rom[Health + enemy / 2] & 15) == 0;
+
+    /// <summary>What an enemy, or what it shoots, takes from Link by its touch, in halves of a heart.</summary>
+    public int HurtOf(int enemy)
+    {
+        int b = _rom[Hurts + enemy];
+        return (b & 15) * 2 + (b >> 7);
     }
 
     /// <summary>Where a screen's enemies stand (16-pixel tiles), only on free ground.</summary>

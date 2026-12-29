@@ -22,8 +22,8 @@ public sealed class DungeonSprites
     public DungeonSprites(ModContext ctx, RomReader rom)
     {
         _rom = rom;
-        T Add<T>(int kind, T type) where T : ModSpriteType { ctx.RegisterSprite(type); s_ours.Add(type); if (kind != 0) _own[kind] = type; return type; }
-        var boomerang = Add(0, new ThrownBoomerang(new ModImage(16, 16, rom.Item(0x1D))));
+        T Add<T>(int kind, T type, int strength = 0) where T : ModSpriteType { ctx.RegisterSprite(type); s_ours.Add(type); if (kind != 0) _own[kind] = type; Strength.Of(type, strength != 0 ? strength : kind); return type; }
+        var boomerang = Add(0, new ThrownBoomerang(new ModImage(16, 16, rom.Item(0x1D))), Strength.Boomerang);
         var fireball = Add(0, new Fireball(new ModImage(8, 16, rom.Pieces(1, 2, false, rom.PictureOfCreature(0x55, 0).Tile))));
         Add(0x05, new Goriya("BlueGoriya", true, rom.BlowsFor(0x05) * 2, boomerang));
         Add(0x06, new Goriya("Goriya", false, rom.BlowsFor(0x06) * 2, boomerang));
@@ -32,7 +32,7 @@ public sealed class DungeonSprites
         Add(0x2B, new Bubble());
         Add(0x32, new Dodongo(rom));
         _own[0x31] = _own[0x32];                                             // (three of them)
-        Add(0x3C, new Manhandla(rom, fireball, Add(0, new ManhandlaHand(rom))));
+        Add(0x3C, new Manhandla(rom, fireball, Add(0, new ManhandlaHand(rom), 0x3C)));
         Add(0x3D, new Aquamentus(rom, fireball));
         Add(0x49, new BladeTrap());
         Add(0x27, new WallHand(rom));
@@ -42,27 +42,21 @@ public sealed class DungeonSprites
         Wave = Add(0, new WizardWave());
         Add(0x23, new Wizzrobe(rom, true, Wave));
         Add(0x24, new Wizzrobe(rom, false, Wave));
-        var head = Add(0, new GleeokHead(rom, fireball));
+        var head = Add(0, new GleeokHead(rom, fireball), 0x43);
         for (int heads = 1; heads <= 4; heads++) Add(0x41 + heads, new Gleeok(rom, heads, head));
-        var small = Add(0, new SmallDigdogger(rom));
+        var small = Add(0, new SmallDigdogger(rom), 0x18);
         Add(0x38, new Digdogger("Digdogger3", rom, 3, small));
         Add(0x39, new Digdogger("Digdogger", rom, 1, small));
         Add(0x33, new Gohma("BlueGohma", rom, 0x33, fireball));
         Add(0x34, new Gohma("Gohma", rom, 0x34, fireball));
-        var eye = Add(0, new PatraEye(rom));
+        var eye = Add(0, new PatraEye(rom), 0x25);
         Add(0x47, new Patra("Patra", rom, 0x47, false, eye));
         Add(0x48, new Patra("WidePatra", rom, 0x48, true, eye));
-        var ring = Add(0, new LanmolaRing(rom));
+        var ring = Add(0, new LanmolaRing(rom), 0x3A);
         Add(0x3A, new Lanmola("Lanmola", rom, 0x3A, 1, ring));
         Add(0x3B, new Lanmola("BlueLanmola", rom, 0x3B, 2, ring));
         Add(0x3E, new Ganon(rom, fireball));
         Add(0x3F, new GuardFire(rom));
-        // as many blows as in the file (the first sword takes 2)
-        Game.Sprites[SpriteId.Stalfos].Health = rom.BlowsFor(0x2A) * 2;
-        Game.Sprites[SpriteId.Keese].Health = 2;
-        Game.Sprites[SpriteId.Gibdo].Health = rom.BlowsFor(0x30) * 2;
-        Game.Sprites[SpriteId.Rope].Health = rom.BlowsFor(0x28) * 2;
-        Game.Sprites[SpriteId.MiniMoldorm].Health = rom.BlowsFor(0x41) * 2;
         Game.Sprites[SpriteId.Blob].Look = new HiddenLook();
     }
 
@@ -91,9 +85,9 @@ public sealed class DungeonSprites
     /// <summary>Once the game has set him up: what is his own among those of his kind.</summary>
     public void Ready(int kind, Sprite s)
     {
+        if (GameOwn(kind) != null) Strength.Set(s, kind);
         if (kind is < 0x13 or > 0x15) return;
-        s.Health = _rom.BlowsFor(kind) * 2;
-        if (kind is 0x15) s.Scale = Classic.GelScale;                       // the small ones
+        if (kind is 0x14 or 0x15) s.Scale = Classic.GelScale;                       // the small ones
         if (s.AiState == 0) { s.AiState = 1; s.Timer = 32; }    // out of the ground now, not only once Link is near
     }
 }
@@ -214,14 +208,16 @@ public sealed class Knight : ModSpriteType
 
     public override string Id { get; }
     public override int Health { get; }
-    public override int ContactDamage => 2;
+    public override int ContactDamage => 1;
     public override HitBoxShape? HitBoxShape => Triforge.Api.HitBoxShape.Box16x16;
 
     public override void Update(Sprite s)
     {
         var st = s.Data<State>();
         s.StunTimer = 0;
-        bool shielded = s.FacingToward(Game.Link) == st.Walk.Way;
+        // (a bomb that goes off beside him gets past his shield)
+        bool bomb = Game.Actors.Ancillas.Any(a => a.Id == AncillaId.Bomb && Math.Abs(a.X - s.X - 8) < 40 && Math.Abs(a.Y - s.Y - 8) < 40 && Game.Effects.IsExploding(a));
+        bool shielded = !bomb && s.FacingToward(Game.Link) == st.Walk.Way;
         s.Invincible = shielded;
         s.SwordClinks = shielded;
         s.CheckContactWithLink();
@@ -324,9 +320,10 @@ public sealed class ThrownBoomerang : ModSpriteType
     }
 }
 
-public sealed class Fireball : ModSpriteType
+public sealed class Fireball : ModSpriteType, Strength.IShot
 {
-    private sealed class State { public int Age, Drift; public double X, Y, DX, DY; }
+    public int KindOf(Sprite s) => s.Data<State>().Kind;
+    private sealed class State { public int Age, Drift, Kind = Strength.Fireball; public double X, Y, DX, DY; }
 
     private readonly ModImage _image;
     public Fireball(ModImage image) => _image = image;
@@ -337,11 +334,11 @@ public sealed class Fireball : ModSpriteType
     public override bool Untouchable => true;
 
     /// <summary>Toward Link; <paramref name="drift"/>: a little more up or down all along.</summary>
-    public void Shoot(int x, int y, int drift) => Spawn(x, y, s =>
+    public void Shoot(int x, int y, int drift, int kind = Strength.Fireball) => Spawn(x, y, s =>
     {
         var st = s.Data<State>();
         double dx = Game.Link.X - x, dy = Game.Link.Y + 4 - y, far = Math.Max(1, Math.Sqrt(dx * dx + dy * dy));
-        (st.X, st.Y, st.DX, st.DY, st.Drift) = (x, y, dx / far * 1.75, dy / far * 1.75, drift);
+        (st.X, st.Y, st.DX, st.DY, st.Drift, st.Kind) = (x, y, dx / far * 1.75, dy / far * 1.75, drift, kind);
         s.BlockedByShield = Game.Items[Equipment.Shield].Level >= 2;     // (the magic one)
     });
 
@@ -370,7 +367,7 @@ public sealed class WallHand : ModSpriteType
     /// <summary>It left by the wall, not beaten. Asked once.</summary>
     public static bool WentIn(Sprite s) => s_in.Remove(s);
 
-    private const double Speed = 0.6;
+    private const double Speed = 0.375;
     private readonly ModImage _images = ZeldaPictures.Hand();
 
     public WallHand(RomReader rom) => Health = rom.BlowsFor(0x27) * 2;
@@ -397,6 +394,7 @@ public sealed class WallHand : ModSpriteType
             {
                 (st.Holds, st.Step, st.Left) = (true, 2, 60);
                 s.PlaySound(SoundEffect.Pop);
+                Strength.Touch(0x27);
             }
         }
         // out (0), along the wall (1), in again (2)
@@ -409,7 +407,8 @@ public sealed class WallHand : ModSpriteType
         if (st.Holds)
         {
             s.Invincible = true;
-            Game.Memory.flag_is_link_immobilized = Game.Memory.link_disable_sprite_damage = 1;
+            // (the engine takes the hurt off him first: held, it would not)
+            if (Game.Memory.link_give_damage == 0) Game.Memory.flag_is_link_immobilized = Game.Memory.link_disable_sprite_damage = 1;
             (Game.Link.X, Game.Link.Y) = (s.X, s.Y - 4);
         }
         if (--st.Left > 0 && !(st.Step == 2 && Inside(s, st))) return;
@@ -512,7 +511,7 @@ public sealed class Aquamentus : ModSpriteType
 
     public override string Id => "Aquamentus";
     public override int Health { get; }
-    public override int ContactDamage => 2;
+    public override int ContactDamage => 1;
     public override bool StaysOffScreen => true;
     public override HitBoxShape? HitBoxShape => Triforge.Api.HitBoxShape.Box32x29;
 
@@ -567,7 +566,7 @@ public sealed class Dodongo : ModSpriteType
 
     public override string Id => "Dodongo";
     public override int Health => 40;
-    public override int ContactDamage => 2;
+    public override int ContactDamage => 1;
     public override bool StaysOffScreen => true;
     public override HitBoxShape? HitBoxShape => Triforge.Api.HitBoxShape.Box16x16;
 
@@ -585,7 +584,7 @@ public sealed class Dodongo : ModSpriteType
         s.SwordClinks = st.Mode != 2;
         s.CheckContactWithLink();
         if (st.Mode == 2 && s.Health < 40) { s.Invincible = false; s.Kill(); return; }
-        if (IsSideways(st.Walk.Way) && Math.Abs(Game.Link.X - s.X - 16) < 13 && Math.Abs(Game.Link.Y - s.Y) < 13) Pieces.Touch();   // its other half
+        if (IsSideways(st.Walk.Way) && Math.Abs(Game.Link.X - s.X - 16) < 13 && Math.Abs(Game.Link.Y - s.Y) < 13) Strength.Touch(0x32);   // its other half
         if (st.Mode == 0) st.Walk.Step(s, 0.5, 0.5, Free);
         else if (--st.Timer <= 0)
         {
@@ -655,7 +654,7 @@ public sealed class Manhandla : ModSpriteType
 
     public override string Id => "Manhandla";
     public override int Health => 255;
-    public override int ContactDamage => 2;
+    public override int ContactDamage => 1;
     public override bool StaysOffScreen => true;
     public override HitBoxShape? HitBoxShape => Triforge.Api.HitBoxShape.Box16x16;
 
@@ -691,7 +690,7 @@ public sealed class Manhandla : ModSpriteType
         {
             if (st.Hands[i] is not { Exists: true, IsAlive: true, ModType: ManhandlaHand } h) continue;
             (h.X, h.Y) = (s.X + Offsets[i].X, s.Y + Offsets[i].Y);
-            if (Random.Shared.Next(300) == 0) _fireball.Shoot(h.X, h.Y, 0);
+            if (Random.Shared.Next(300) == 0) _fireball.Shoot(h.X, h.Y, 0, Strength.BossFire);
         }
     }
 
@@ -714,7 +713,7 @@ public sealed class ManhandlaHand : ModSpriteType
 
     public override string Id => "ManhandlaHand";
     public override int Health { get; }
-    public override int ContactDamage => 2;
+    public override int ContactDamage => 1;
     public override bool StaysOffScreen => true;
     public override HitBoxShape? HitBoxShape => Triforge.Api.HitBoxShape.Box16x16;
 

@@ -31,9 +31,6 @@ internal static class Pieces
         return false;
     }
 
-    /// <summary>Someone wide has touched Link beside its own box: a heart, and not on top of another hit, nor while he still blinks from one.</summary>
-    public static void Touch() { if (Game.Link.Blinking == 0 && Game.Memory.link_auxiliary_state == 0 && Game.Memory.link_give_damage == 0) Game.Link.Damage(8); }
-
     public static bool Flash(Sprite s) => s.HitFlash > 0 && (s.Age & 2) != 0;
 }
 
@@ -47,7 +44,7 @@ public sealed class Vire : ModSpriteType
 
     public override string Id => "Vire";
     public override int Health { get; }
-    public override int ContactDamage => 2;
+    public override int ContactDamage => 1;
     public override HitBoxShape? HitBoxShape => Triforge.Api.HitBoxShape.Box16x16;
 
     public override void Update(Sprite s)
@@ -55,7 +52,7 @@ public sealed class Vire : ModSpriteType
         s.CheckContactWithLink();
         var st = s.Data<State>();
         st.Clock++;
-        st.Walk.Step(s, 0.625, 0.5);
+        st.Walk.Step(s, 0.5, 0.5);
     }
 
     public override void Draw(Sprite s)
@@ -77,7 +74,7 @@ public sealed class PolsVoice : ModSpriteType
 
     public override string Id => "PolsVoice";
     public override int Health { get; }
-    public override int ContactDamage => 4;
+    public override int ContactDamage => 1;
     public override HitBoxShape? HitBoxShape => Triforge.Api.HitBoxShape.Box16x16;
 
     public override void Update(Sprite s)
@@ -164,7 +161,7 @@ public sealed class LikeLike : ModSpriteType
         {
             st.Held = 1;
             s.PlaySound(SoundEffect.Pop);
-            Game.Link.Damage(8);
+            Game.Link.Damage(Math.Max(1, Strength.On(0x17)));
             return;
         }
         st.Walk.Step(s, 0.5, 0.5);
@@ -201,7 +198,7 @@ public sealed class Wizzrobe : ModSpriteType
 
     public override string Id => _blue ? "BlueWizzrobe" : "RedWizzrobe";
     public override int Health { get; }
-    public override int ContactDamage => 2;
+    public override int ContactDamage => 1;
     public override HitBoxShape? HitBoxShape => Triforge.Api.HitBoxShape.Box16x16;
 
     public override void OnSpawn(Sprite s) => s.Data<State>().Timer = 20 + Random.Shared.Next(100);
@@ -219,7 +216,7 @@ public sealed class Wizzrobe : ModSpriteType
     {
         s.Invincible = st.Mode != 2;
         if (st.Mode == 2) s.CheckContactWithLink();
-        if (st.Mode == 2 && st.Timer == 40) _wave.Cast(s, st.Way);
+        if (st.Mode == 2 && st.Timer == 40) _wave.Cast(s, st.Way, true);
         if (--st.Timer > 0) return;
         if (st.Mode == 0 && !Appear(s, st)) { st.Timer = 10; return; }
         st.Mode = st.Mode + 1 & 3;
@@ -312,9 +309,10 @@ public sealed class Wizzrobe : ModSpriteType
 }
 
 /// <summary>What a wizard casts, and Link's rod: only the magic shield stops a wizard's.</summary>
-public sealed class WizardWave : ModSpriteType
+public sealed class WizardWave : ModSpriteType, Strength.IShot
 {
-    private sealed class State { public Facing Way; public int Age; public bool Links; }
+    private sealed class State { public Facing Way; public int Age; public bool Links, Red; }
+    public int KindOf(Sprite s) => s.Data<State>().Red ? Strength.RedMagic : Strength.BlueMagic;
 
     private readonly ModImage _image = Wave();
     /// <summary>Where one of Link's own ends, fire burns: he has the book.</summary>
@@ -326,7 +324,7 @@ public sealed class WizardWave : ModSpriteType
     }
 
     public override string Id => "WizardWave";
-    public override int ContactDamage => 2;
+    public override int ContactDamage => 1;
     public override int Health => 255;
     public override bool Untouchable => true;
 
@@ -350,10 +348,10 @@ public sealed class WizardWave : ModSpriteType
         return new ModImage(16, 64, px, 16, 16);
     }
 
-    public void Cast(Sprite from, Facing way)
+    public void Cast(Sprite from, Facing way, bool red = false)
     {
         var (dx, dy) = Ways.Speed(way, 10);
-        Send(from.X + dx, from.Y + dy, way, false);
+        if (Send(from.X + dx, from.Y + dy, way, false) is { } wave) wave.Data<State>().Red = red;
         from.PlaySound(SoundEffect.CaneMagic);
     }
 
@@ -378,10 +376,7 @@ public sealed class WizardWave : ModSpriteType
             if (foe.Slot == s.Slot || !foe.IsActive || foe.ModType is { } t && t.Untouchable || foe.Invincible || foe.HitFlash > 0) continue;
             var box = foe.HitBox;
             if (box.Width == 0 || box.X > s.X + 13 || box.X + box.Width < s.X + 3 || box.Y > s.Y + 13 || box.Y + box.Height < s.Y + 3) continue;
-            int before = foe.Health;
-            foe.Hurt(Weapon.Beam);
-            if (foe.Exists && foe.Health == before) continue;
-            if (foe.IsAlive) foe.Damage(2);
+            if (Strength.Rod(foe)) foe.Hurt(Weapon.Beam);
             End(s);
             return;
         }
@@ -422,7 +417,7 @@ public sealed class Gleeok : ModSpriteType
 
     public override string Id => "Gleeok" + _heads;
     public override int Health => 255;
-    public override int ContactDamage => 2;
+    public override int ContactDamage => 1;
     public override bool StaysOffScreen => true;
     public override HitBoxShape? HitBoxShape => Triforge.Api.HitBoxShape.Box16x16;
 
@@ -483,7 +478,7 @@ public sealed class GleeokHead : ModSpriteType
 
     public override string Id => "GleeokHead";
     public override int Health => Whole;
-    public override int ContactDamage => 2;
+    public override int ContactDamage => 1;
     public override bool StaysOffScreen => true;
     public override HitBoxShape? HitBoxShape => Triforge.Api.HitBoxShape.Box16x16;
 
@@ -495,7 +490,7 @@ public sealed class GleeokHead : ModSpriteType
         s.RecoilTimer = s.StunTimer = 0;
         s.Invincible = st.IsLoose;
         s.CheckContactWithLink();
-        if (Random.Shared.Next(st.IsLoose ? 260 : 170) == 0 && ++st.Age > 0) { _fireball.Shoot(s.X, s.Y + 2, 0); s.PlaySound(SoundEffect.EnemyFireball); }
+        if (Random.Shared.Next(st.IsLoose ? 260 : 170) == 0 && ++st.Age > 0) { _fireball.Shoot(s.X, s.Y + 2, 0, Strength.BossFire); s.PlaySound(SoundEffect.EnemyFireball); }
         if (!st.IsLoose)
         {
             if (s.Health > Whole - _blows) return;
@@ -543,7 +538,7 @@ public sealed class Digdogger : ModSpriteType
 
     public override string Id => _id;
     public override int Health => 255;
-    public override int ContactDamage => 4;
+    public override int ContactDamage => 1;
     public override bool StaysOffScreen => true;
     public override HitBoxShape? HitBoxShape => Triforge.Api.HitBoxShape.Box16x16;
 
@@ -570,7 +565,7 @@ public sealed class Digdogger : ModSpriteType
         }
         if (Heard != st.Heard) { st.Shrinking = 64; s.PlaySound(SoundEffect.BossHit); return; }
         s.CheckContactWithLink();
-        if (Math.Abs(Game.Link.X - s.X) < 19 && Math.Abs(Game.Link.Y + 4 - s.Y) < 18) Pieces.Touch();
+        if (Math.Abs(Game.Link.X - s.X) < 19 && Math.Abs(Game.Link.Y + 4 - s.Y) < 18) Strength.Touch(0x38);
         Drift(ref st.X, ref st.Y, ref st.DX, ref st.DY, ref st.Turn, 0.5, 46, 194, 34, 106);
         (s.X, s.Y) = ((int)st.X, (int)st.Y);
     }
@@ -612,7 +607,7 @@ public sealed class SmallDigdogger : ModSpriteType
 
     public override string Id => "SmallDigdogger";
     public override int Health { get; }
-    public override int ContactDamage => 2;
+    public override int ContactDamage => 1;
     public override bool StaysOffScreen => true;
     public override HitBoxShape? HitBoxShape => Triforge.Api.HitBoxShape.Box16x16;
 
@@ -651,7 +646,7 @@ public sealed class Gohma : ModSpriteType
 
     public override string Id => _id;
     public override int Health => 255;
-    public override int ContactDamage => 2;
+    public override int ContactDamage => 1;
     public override bool StaysOffScreen => true;
     public override HitBoxShape? HitBoxShape => Triforge.Api.HitBoxShape.Box16x16;
 
@@ -665,7 +660,7 @@ public sealed class Gohma : ModSpriteType
         s.RecoilTimer = s.StunTimer = 0;
         s.Invincible = s.SwordClinks = true;
         s.CheckContactWithLink();
-        if (Math.Abs(Game.Link.X - s.X) < 28 && Math.Abs(Game.Link.Y + 2 - s.Y) < 12) Pieces.Touch();
+        if (Math.Abs(Game.Link.X - s.X) < 28 && Math.Abs(Game.Link.Y + 2 - s.Y) < 12) Strength.Touch(0x34);
         st.Eye = EyeOf(st.Clock);
         if (Pieces.Arrow(s.X - 16, s.Y - 2, 48, 18))
         {
@@ -692,7 +687,7 @@ public sealed class Gohma : ModSpriteType
         }
         if (--st.Fire > 0) return;
         st.Fire = 65 + Random.Shared.Next(40);
-        _fireball.Shoot(s.X, s.Y + 8, 0);
+        _fireball.Shoot(s.X, s.Y + 8, 0, Strength.BossFire);
         s.PlaySound(SoundEffect.EnemyFireball);
     }
 

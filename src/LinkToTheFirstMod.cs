@@ -10,7 +10,7 @@ public sealed class LinkToTheFirstMod : Mod
 {
     public override string Id => "LinkToTheFirst";
     public override string Name => "Link to the First";
-    public override Version Version => new(0, 21, 1);
+    public override Version Version => new(0, 21, 2);
     public override string Author => "cloudhaacker, Claude AI";
     public override string Description => "EARLY TEST. The first quest of the original NES game, played inside Triforge: the whole overworld, all nine dungeons and the ending. "
         + "Play it in Zelda 3's look or in the classic NES look, scrolling smoothly or screen by screen, and switch at any time. Maps that fill in as you explore, optional hints, saves that go on where you stopped, achievements of its own.\n\n"
@@ -231,6 +231,7 @@ public sealed class LinkToTheFirstMod : Mod
         Drops();
         _ctx.Log(Enemies.Place(_ctx, rom, _world, Land, Top));
         Enemies.Follow(_world);
+        Strength.Begin(_ctx, rom, () => (int)Game.World.Module >= 5 && (Game.World.ModWorld == _world || UnderOurs));
         _secrets = new Secrets(_ctx, rom, TopPx, Changed, PieceOf);
         _feats = new Feats(_ctx, rom, foes, _dungeons, _secrets, _recorder, _rod, IsOurs);
         foreach (var d in _dungeons.Values) d.Feats = _feats;
@@ -638,12 +639,15 @@ public sealed class LinkToTheFirstMod : Mod
     {
         Narrow();
         KeepSongs();
+        KeepDrops();
         _music.Update();
         Hear();
         _opening?.Update(_held);
         if (_rom != null)
         {
             Rules();
+            Strength.Update();
+            if (Game.World.ModWorld == _world && !Game.World.IsIndoors) Enemies.Settle();
             // the engine saves only once the other game's own story has begun (its Link has his sword)
             if ((int)Game.World.Module is 7 or 9 && Game.Story.Progress == StoryProgress.Start) Game.Story.Progress = StoryProgress.UncleGaveSword;
             Quiet();
@@ -750,13 +754,19 @@ public sealed class LinkToTheFirstMod : Mod
     // The first game has no magic: its jars are a heart or a rupee here.
     private void Drops()
     {
-        var before = Game.Items.Functions.Prizes;
-        Game.Items.Functions.Prizes = b =>
+        _prizes = b =>
         {
-            byte given = before?.Invoke(b) ?? b;
+            byte given = _prizesBefore?.Invoke(b) ?? b;
             if (Game.World.ModWorld != _world && !Interiors.IsOurs(Game.World.Room)) return given;
             return given is 0xDF or 0xE0 ? (byte)(given == 0xDF ? 0xD9 : 0xD8) : given;
         };
+        KeepDrops();
+    }
+    // (one mod's answer counts, the last that asked for it: this one asks the one before, as with the songs)
+    private Func<byte, byte> _prizes, _prizesBefore;
+    private void KeepDrops()
+    {
+        if (_prizes != null && Game.Items.Functions.Prizes != _prizes) (_prizesBefore, Game.Items.Functions.Prizes) = (Game.Items.Functions.Prizes, _prizes);
     }
 
     // No rain or snow under a roof. The light is left alone: a mod that darkens the dungeons (Living World) has its way.
