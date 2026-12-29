@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using Triforge.Api;
 
 namespace LinkToTheFirst;
@@ -5,7 +6,7 @@ namespace LinkToTheFirst;
 /// <summary>An eye with wings, and eight small ones that circle around it: only once they are gone does a sword reach it.</summary>
 public sealed class Patra : ModSpriteType
 {
-    internal sealed class State { public double X, Y, DX, DY; public int Turn, Clock; public Sprite[] Small; }
+    internal sealed class State { public double X, Y, DX, DY; public int Turn, Clock; public Held Kept = new(); [JsonIgnore] public Sprite[] Small { get => Kept.Of; set => Kept.Of = value; } }
 
     private readonly bool _wide;                                 // its circle grows and shrinks; or it turns over in space
     private readonly PatraEye _eye;
@@ -79,7 +80,7 @@ public sealed class PatraEye : ModSpriteType
 /// <summary>A long worm that runs along the squares. Each time it is hit hard enough it loses its last ring; the head goes last.</summary>
 public sealed class Lanmola : ModSpriteType
 {
-    internal sealed class State { public readonly Walk Walk = new(); public readonly List<(int X, int Y)> Trail = new(); public Sprite[] Rings; public int Left = 4; }
+    internal sealed class State { public Walk Walk = new(); public List<(int X, int Y)> Trail = new(); public Held Kept = new(); [JsonIgnore] public Sprite[] Rings { get => Kept.Of; set => Kept.Of = value; } public int Left = 4; }
 
     private const int Whole = 200, Apart = 8;
     private readonly double _speed;

@@ -10,7 +10,7 @@ public sealed class LinkToTheFirstMod : Mod
 {
     public override string Id => "LinkToTheFirst";
     public override string Name => "Link to the First";
-    public override Version Version => new(0, 21, 0);
+    public override Version Version => new(0, 21, 1);
     public override string Author => "cloudhaacker, Claude AI";
     public override string Description => "EARLY TEST. The first quest of the original NES game, played inside Triforge: the whole overworld, all nine dungeons and the ending. "
         + "Play it in Zelda 3's look or in the classic NES look, scrolling smoothly or screen by screen, and switch at any time. Maps that fill in as you explore, optional hints, saves that go on where you stopped, achievements of its own.\n\n"
@@ -64,12 +64,21 @@ public sealed class LinkToTheFirstMod : Mod
         if (_rom == null) ctx.AddStartupScreen(Menu);
         ctx.AddMenu("Your NES ROM", Menu);
         _world.SetMusic(Land, MusicTrack.LightWorld);
-        // (its place is the other game's woods, which has a song of its own wherever it is asked)
-        Game.Sound.OverworldMusic = song => Game.World.ModWorld == _world ? MusicTrack.LightWorld : song;
+        _land = song => Game.World.ModWorld == _world ? MusicTrack.LightWorld : _landBefore?.Invoke(song) ?? song;
+        KeepSongs();
         Game.Events.Input.Read.Subscribe(e => { if (DungeonSprites.SwordStopped > 0) { DungeonSprites.SwordStopped--; e.Held &= ~Buttons.B; } _held = e.Held; if (UnderOurs) e.Held &= ~Buttons.X; });
         Game.Events.World.MapOpening.Subscribe(e => { if (_rom != null && e.World == _world) { e.Cancel = true; OpenMap(null); } });
         Game.Events.Game.FileStarted.Subscribe(_ => FileStarted());
         Game.Events.Frame.Ended.Subscribe(_ => AfterFrame());
+    }
+
+    // The land's place is the other game's woods, which has a song of its own wherever it is asked. The engine asks one mod only,
+    // the last that wished to be (the Randomizer does too): this quest's answer is put back, and the other mod's holds everywhere else.
+    private Func<MusicTrack, MusicTrack> _land, _landBefore;
+    private void KeepSongs()
+    {
+        if (Game.Sound.OverworldMusic != _land) (_landBefore, Game.Sound.OverworldMusic) = (Game.Sound.OverworldMusic, _land);
+        _music.KeepRecordings(Game.World.ModWorld == _world || UnderOurs);
     }
 
     private ModMenu Menu() => new ModMenu("Link to the First", "Early test 0.21")
@@ -316,6 +325,7 @@ public sealed class LinkToTheFirstMod : Mod
     // A file is loaded from the file select, before the game puts Link anywhere.
     private void FileStarted()
     {
+        KeepSongs();
         if (_rom == null) return;
         (_back, _spot, _fellIn) = (null, default, null);
         _hints.Forget();
@@ -627,6 +637,7 @@ public sealed class LinkToTheFirstMod : Mod
     private void AfterFrame()
     {
         Narrow();
+        KeepSongs();
         _music.Update();
         Hear();
         _opening?.Update(_held);

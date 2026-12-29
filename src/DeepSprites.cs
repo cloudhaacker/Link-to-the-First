@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using Triforge.Api;
 
 namespace LinkToTheFirst;
@@ -39,7 +40,7 @@ internal static class Pieces
 /// <summary>Hops as it goes to the side. It falls in two bats.</summary>
 public sealed class Vire : ModSpriteType
 {
-    private sealed class State { public readonly Walk Walk = new(); public int Clock; }
+    private sealed class State { public Walk Walk = new(); public int Clock; }
     private readonly Art _images;
 
     public Vire(RomReader rom) => (Health, _images) = (rom.BlowsFor(0x12) * 2, new Art(Pieces.Mirrored(rom, 4, 1, 0xAC, 0xAE, 0xB0, 0xB2)));
@@ -121,7 +122,7 @@ public sealed class PolsVoice : ModSpriteType
 /// <summary>Swallows Link and holds him until it is beaten; a magic shield it eats.</summary>
 public sealed class LikeLike : ModSpriteType
 {
-    private sealed class State { public readonly Walk Walk = new(); public int Clock, Held; public bool Swung; }
+    private sealed class State { public Walk Walk = new(); public int Clock, Held; public bool Swung; }
     private static readonly int[] s_steps = { 0, 1, 2, 1 };
     private readonly Art _images;
 
@@ -182,7 +183,7 @@ public sealed class LikeLike : ModSpriteType
 /// </summary>
 public sealed class Wizzrobe : ModSpriteType
 {
-    private sealed class State { public readonly Walk Walk = new(); public int Clock, Mode, Timer = 30, Cast, FromX, FromY, DX, DY; public Facing Way = Facing.Down; }
+    private sealed class State { public Walk Walk = new(); public int Clock, Mode, Timer = 30, Cast, FromX, FromY, DX, DY; public Facing Way = Facing.Down; }
 
     private readonly bool _blue;
     private readonly WizardWave _wave;
@@ -398,7 +399,7 @@ public sealed class WizardWave : ModSpriteType
 /// <summary>A dragon with several heads on long necks. A head beaten comes off, and flies about for as long as the dragon lives.</summary>
 public sealed class Gleeok : ModSpriteType
 {
-    internal sealed class State { public Sprite[] Heads; public int Clock; }
+    internal sealed class State { public Held Kept = new(); [JsonIgnore] public Sprite[] Heads { get => Kept.Of; set => Kept.Of = value; } public int Clock; }
 
     private static readonly int[][] s_body = { new[] { 0xC0, 0xC4, 0xC8, 0xC2, 0xC6, 0xCA }, new[] { 0xCC, 0xC4, 0xCE, 0xC2, 0xC6, 0xD0 }, new[] { 0xD2, 0xD6, 0xD8, 0xD4, 0xC6, 0xD0 } };
     private static readonly int[] s_steps = { 0, 1, 2, 1 };
@@ -524,7 +525,7 @@ public sealed class Digdogger : ModSpriteType
     /// <summary>Goes up each time Link plays.</summary>
     public static int Heard;
 
-    private sealed class State { public double X, Y, DX = 1, DY = 1; public int Turn, Heard = -1, Shrinking; public Sprite[] Small; }
+    private sealed class State { public double X, Y, DX = 1, DY = 1; public int Turn, Heard = -1, Shrinking; public Held Kept = new(); [JsonIgnore] public Sprite[] Small { get => Kept.Of; set => Kept.Of = value; } }
 
     private readonly string _id;
     private readonly int _parts;

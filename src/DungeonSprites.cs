@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using Triforge.Api;
 
 namespace LinkToTheFirst;
@@ -155,7 +156,7 @@ public sealed class Walk
 /// <summary>Throws its boomerang now and then, and waits for it.</summary>
 public sealed class Goriya : ModSpriteType
 {
-    private sealed class State { public readonly Walk Walk = new(); public int Throw = 60 + Random.Shared.Next(120), Clock; public Sprite Out; }
+    private sealed class State { public Walk Walk = new(); public int Throw = 60 + Random.Shared.Next(120), Clock; public Held Kept = new(); [JsonIgnore] public Sprite Out { get => Kept.Of?[0]; set => Kept.Of = new[] { value }; } }
 
     private static readonly int[] s_down = { 0, 1, 0, 2 }, s_up = { 3, 4, 3, 5 };
     private readonly ModImage _images;
@@ -203,7 +204,7 @@ public sealed class Goriya : ModSpriteType
 /// <summary>A knight behind his shield: only from the side or behind does a sword reach him.</summary>
 public sealed class Knight : ModSpriteType
 {
-    private sealed class State { public readonly Walk Walk = new(); public int Clock; }
+    private sealed class State { public Walk Walk = new(); public int Clock; }
 
     private readonly SpriteId _looks;
     private readonly double _speed;
@@ -250,7 +251,7 @@ public sealed class Knight : ModSpriteType
 /// <summary>Does not hurt: Link cannot use his sword for a while after its touch. Nothing beats it.</summary>
 public sealed class Bubble : ModSpriteType
 {
-    private sealed class State { public readonly Walk Walk = new(); }
+    private sealed class State { public Walk Walk = new(); }
     private readonly Dictionary<int, SpriteFrame> _frames = new();
 
     public override string Id => "Bubble";
@@ -547,7 +548,7 @@ public sealed class Aquamentus : ModSpriteType
 /// </summary>
 public sealed class Dodongo : ModSpriteType
 {
-    private sealed class State { public readonly Walk Walk = new() { Way = Facing.Left }; public int Mode, Timer, Bombs, Clock; }
+    private sealed class State { public Walk Walk = new() { Way = Facing.Left }; public int Mode, Timer, Bombs, Clock; }
 
     private readonly Art _images;                       // the file's ten pictures, each as it is and mirrored; 32 wide for the sides
     public Dodongo(RomReader rom)
@@ -631,7 +632,7 @@ public sealed class Dodongo : ModSpriteType
 /// <summary>A plant with four mouths around it, that flies about, faster with each one lost. The last one gone, it goes too.</summary>
 public sealed class Manhandla : ModSpriteType
 {
-    internal sealed class State { public double X, Y, DX, DY, Speed = 0.5; public int Turn; public Sprite[] Hands; public int Lost; }
+    internal sealed class State { public double X, Y, DX, DY, Speed = 0.5; public int Turn; public Held Kept = new(); [JsonIgnore] public Sprite[] Hands { get => Kept.Of; set => Kept.Of = value; } public int Lost; }
 
     private readonly Art _images;
     private readonly Fireball _fireball;

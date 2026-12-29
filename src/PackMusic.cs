@@ -39,7 +39,17 @@ public sealed class PackMusic
             NesPlayer.Save(_silence, new short[NesPlayer.Rate]);
         }
         Game.Events.Game.StateLoaded.Subscribe(_ => _put = true);
-        Game.Sound.Recordings = track => PlaceOf(track) is { } p && Chosen(p.Key) is var n and > 0 ? new[] { n } : Array.Empty<int>();
+        _recordings = track => _ours && PlaceOf(track) is { } p && Chosen(p.Key) is var n and > 0 ? new[] { n } : _before?.Invoke(track) ?? Array.Empty<int>();
+    }
+
+    // The engine asks one mod only which of a pack's files to play: this one, which asks the one before it.
+    private readonly Func<MusicTrack, IEnumerable<int>> _recordings;
+    private Func<MusicTrack, IEnumerable<int>> _before;
+    private bool _ours;
+    public void KeepRecordings(bool ours)
+    {
+        _ours = ours || Game.Ui.Title.IsShown;
+        if (Game.Sound.Recordings != _recordings) (_before, Game.Sound.Recordings) = (Game.Sound.Recordings, _recordings);
     }
 
     private int Chosen(string key) => _ctx.Settings.Get("Music" + key, First);
