@@ -89,6 +89,15 @@ public sealed class HiddenLook : ILook
     {
         if (actor is not Sprite s || s.AiState == 0) return;
         if (!_frames.TryGetValue(s.Frame, out var frame)) _frames[s.Frame] = frame = s.SpriteType.Pictures.Frame(s.Frame, 0, 2);
-        frame?.Draw(s.X, s.Y, s.Z, s.FlipX, priority);
+        Put(frame, s, s.X, s.Y - s.Z, s.FlipX, priority);
+    }
+
+    /// <summary>A frame of the game's drawn where it draws it, white by turns while its sprite is hit.</summary>
+    public static void Put(SpriteFrame frame, Sprite s, int x, int y, bool flipX, int priority = 2)
+    {
+        if (frame == null) return;
+        if (s.HitFlash > 0 && (Game.World.FrameCounter & 2) != 0)
+            Game.Graphics.DrawWorld(frame.Image, 0, x - frame.OriginX, y - frame.OriginY, priority, flipX, false, true);
+        else frame.Draw(x, y, 0, flipX, priority);
     }
 }

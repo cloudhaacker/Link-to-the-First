@@ -13,6 +13,7 @@ If you are not sure, leave everything as it is. The first choice in each list be
 | Option | Choices | What it does |
 |---|---|---|
 | **Scrolling** | **Smooth** / Screen by screen | Smooth follows Link. Screen by screen stays still until he walks off the edge, and plays in 4:3. L + R switches it while you play. |
+| **Enemies outdoors** | **Everywhere in view** / About half as many / Only on Link's screen, as in Zelda 1 | For smooth scrolling, where several screens' enemies are in view at once. With the last one they appear out of smoke as Link comes to a screen. Screen by screen always does that. |
 | **Look** | **Zelda 3** / NES | Zelda 3 uses that game's graphics. NES is the classic look, with your ROM's own graphics for the land, the enemies, Link and the opening. Hold L + R for a second to switch while you play. |
 | **Opening** | **Zelda 1's** / Only the mod's name | The original title, story and treasures, or straight to the point. |
 
@@ -65,11 +66,11 @@ Enter or A brings it closer, and the arrows move from screen to screen or room t
 
 ## Hints
 
-All three are off at first. They can be mixed as you like. The idea came from [@EliParker28](https://www.youtube.com/@EliParker28) on YouTube.
+All are off at first. They can be mixed as you like. The idea came from [@EliParker28](https://www.youtube.com/@EliParker28) on YouTube.
 
 | Option | What it does |
 |---|---|
-| **A chime when a secret is near** | A chime, and a sparkle around Link, on a screen or in a dungeon room that hides something you have not opened. It does not say where, and it tells you once for each visit. |
+| **When a secret is near** | **Nothing** / A chime and a sparkle / And sparkles until it is open. A chime, and a sparkle around Link, each time he comes to a screen or a dungeon room that hides something you have not opened. It does not say where. The last choice goes on sparkling, without a sound, for as long as he is there. |
 | **Secrets on the map** | A sign on the spot itself, only where you have been, and gone once it is open. The plain grey map shows none. |
 | **Only what you can open now** | For both hints above. On: nothing about bombs, the candle, the bracelet or the recorder until you have found them. Off: everything, so you know where to come back to. |
 

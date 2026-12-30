@@ -10,7 +10,7 @@ public sealed partial class LinkToTheFirstMod : Mod
 {
     public override string Id => "LinkToTheFirst";
     public override string Name => "Link to the First";
-    public override Version Version => new(0, 22, 1);
+    public override Version Version => new(0, 23, 0);
     public override string Author => "cloudhaacker, Claude AI";
     public override string Description => "EARLY TEST. The original NES game, played inside Triforge: the whole overworld, both quests with their nine dungeons each, and the endings. "
         + "Play it in Zelda 3's look or in the classic NES look, scrolling smoothly or screen by screen, and switch at any time. Maps that fill in as you explore, optional hints, saves that go on where you stopped, achievements of its own.\n\n"
@@ -81,10 +81,12 @@ public sealed partial class LinkToTheFirstMod : Mod
         _music.KeepRecordings(Game.World.ModWorld == _world || UnderOurs);
     }
 
-    private ModMenu Menu() => new ModMenu("Link to the First", "Early test 0.22")
+    private ModMenu Menu() => new ModMenu("Link to the First", "Early test 0.23")
         .Text(() => _status)
         .Choice("Scrolling", new[] { "Smooth", "Screen by screen" }, () => ByScreen ? 1 : 0, v => _ctx.Settings.Set("ByScreen", v == 1),
             "Or press L and R together while playing. Smooth follows Link. Screen by screen stays still until he walks off the edge, and plays in 4:3.")
+        .Choice("Enemies outdoors", new[] { "Everywhere in view", "About half as many", "Only on Link's screen, as in Zelda 1" }, () => ByScreen ? 2 : _ctx.Settings.Get("Foes", 0), v => _ctx.Settings.Set("Foes", v),
+            "For smooth scrolling, where several screens' enemies are in view at once. Only on Link's screen: they appear out of smoke as he comes to it, and the others are not there yet. Screen by screen always does that.")
         .Choice("Look", new[] { "Zelda 3", "NES" }, () => Nes ? 1 : 0, v => _ctx.Settings.Set("Nes", v == 1),
             "Or hold L and R together for a second while playing. Zelda 3 draws the land, the dungeons and everyone in them with what Triforge's own game has. NES is the classic look: your ROM's own graphics for all of it, Link, the enemies and the opening too.")
         .Choice("Opening", new[] { "Zelda 1's", "Only the mod's name" }, () => _ctx.Settings.Get("Opening", true) ? 0 : 1, v => _ctx.Settings.Set("Opening", v == 0),
@@ -181,6 +183,8 @@ public sealed partial class LinkToTheFirstMod : Mod
     }
 
     private bool ByScreen => _ctx.Settings.Get("ByScreen", false);
+    // (a screen at a time has a screen's enemies at a time, always)
+    private Enemies.Way FoesNow => ByScreen ? Enemies.Way.OneScreen : (Enemies.Way)Math.Clamp(_ctx.Settings.Get("Foes", 0), 0, 2);
 
     private bool Import(byte[] bytes)
     {
@@ -215,7 +219,7 @@ public sealed partial class LinkToTheFirstMod : Mod
         _sounds = new Sounds(_ctx, rom.Program, () => Nes);
         _crossing = new Crossing(_ctx, rom, TopPx, (x, y, solid) => Game.World.Tiles.SetOutdoors(_world, x * 16, TopPx + y * 16, 2, 2, solid ? TileBehavior.Solid : TileBehavior.Floor));
         Drops();
-        _ctx.Log(Enemies.Place(_ctx, rom, _world, Land, Top));
+        _ctx.Log(Enemies.Set(rom, Top));
         Enemies.Follow(_world);
         Strength.Begin(_ctx, rom, () => (int)Game.World.Module >= 5 && (Game.World.ModWorld == _world || UnderOurs));
         _secrets = new Secrets(_ctx, rom, TopPx, Changed, PieceOf);
@@ -700,9 +704,8 @@ public sealed partial class LinkToTheFirstMod : Mod
             KeepSpot();
             if (Offers()) return;
             int on = ScreenAt(Game.Link.X + 8, Game.Link.Y + 12);
-            _hints.Update(on, () => _secrets.StillHidden().Where(h => h.S == on).Select(h => h.What), p => p >= 0x100 || Math.Max(Math.Abs(p % 16 - on % 16), Math.Abs(p / 16 - on / 16)) > 1);
-            if (Game.World.FrameCounter % 8 == 0) Enemies.SendAway();
-            Enemies.Return(ScreenAt(Game.Link.X + 8, Game.Link.Y + 12));
+            _hints.Update(on, () => _secrets.StillHidden().Where(h => h.S == on).Select(h => h.What));
+            Enemies.Update(FoesNow, on, !ByScreen || Math.Abs(Game.Camera.X - _left) < 12 && Math.Abs(Game.Camera.Y - _top) < 12);
         }
         if (_wait > 0) { _wait--; return; }
         int x = Game.Link.X + 8, y = Game.Link.Y + 12;
@@ -786,7 +789,7 @@ public sealed partial class LinkToTheFirstMod : Mod
             dungeon.Nes = Nes;
             dungeon.Update(Game.World.Room.Value, _held, arrived);
             if (arrived) _shown = -1;
-            if (dungeon.Here is >= 0 and var room) _hints.Update(dungeon.Level << 8 | room, () => dungeon.WallsToBomb(room).Select(_ => Hidden.Bomb), p => p < 0x100);
+            if (dungeon.Here is >= 0 and var room) _hints.Update(dungeon.Level << 8 | room, () => dungeon.WallsToBomb(room).Select(_ => Hidden.Bomb));
             if (dungeon.View is { } v) HoldView(0x1000 + v.Room, v.Left, v.Top, dungeon.IsCovered ? 255 : 8, dungeon.IsCovered, dungeon.HoldsView);
             return;
         }

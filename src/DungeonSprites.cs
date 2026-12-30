@@ -248,8 +248,7 @@ public sealed class Knight : ModSpriteType
         // (this game's directions: 0 right, 1 left, 2 down, 3 up)
         int head = st.Walk.Way switch { Facing.Down => 2, Facing.Up => 3, _ => 1 };
         if (!_frames.TryGetValue(frame, out var picture)) _frames[frame] = picture = Game.Sprites[_looks].Pictures.Frame(frame, head);
-        if (s.HitFlash > 0 && (s.Age & 2) != 0) return;
-        picture?.Draw(s.X, s.Y, 0, st.Walk.Way == Facing.Right);
+        HiddenLook.Put(picture, s, s.X, s.Y, st.Walk.Way == Facing.Right);
     }
 }
 
@@ -296,7 +295,7 @@ public sealed class Bubble : ModSpriteType
         if (picture == null) return;
         if (_kind == 0x2B) { picture.Draw(s.X, s.Y); return; }
         if (!_tinted.TryGetValue(frame, out var own)) _tinted[frame] = own = Tinted(picture.Image, _kind == 0x2D);
-        Game.Graphics.DrawWorld(own, 0, s.X + picture.OriginX, s.Y + picture.OriginY, 2);
+        Game.Graphics.DrawWorld(own, 0, s.X - picture.OriginX, s.Y - picture.OriginY, 2);
     }
 
     // The same picture in reds or in blues, as light and as dark.

@@ -1,3 +1,5 @@
+using Triforge.Api;
+
 namespace LinkToTheFirst;
 
 /// <summary>Which enemies the player's file puts on each screen, and where.</summary>
@@ -32,6 +34,34 @@ public sealed partial class RomReader
     {
         int b = _rom[Hurts + enemy];
         return (b & 15) * 2 + (b >> 7);
+    }
+
+    /// <summary>A screen's enemies are not there: they walk in from its edges.</summary>
+    public bool ComeFromEdges(int screen) => (_rom[Attributes + 0x280 + screen] & 8) != 0;
+
+    private bool IsFree(byte[] map, int x, int y)
+    {
+        for (int k = 0; k < 4; k++) if (map[(y * 2 + k / 2) * TilesW + x * 2 + k % 2] is var tile && (IsSolid(tile) || IsWayIn(tile))) return false;
+        return true;
+    }
+
+    /// <summary>The free squares along a screen's edges.</summary>
+    public IEnumerable<(int X, int Y)> EdgesOf(byte[] map)
+    {
+        for (int y = 0; y < 11; y++)
+            for (int x = 0; x < 16; x++)
+                if ((x is 0 or 15 || y is 0 or 10) && IsFree(map, x, y)) yield return (x, y);
+    }
+
+    /// <summary>Where a screen's enemies stand when Link comes to it walking that way: the file's list for it, begun a little further each time.</summary>
+    public IEnumerable<(int X, int Y)> PlacesFrom(Facing way, byte[] map, int turn)
+    {
+        int list = Places + way switch { Facing.Right => 0, Facing.Left => 1, Facing.Down => 2, _ => 3 } * PlaceCount;
+        for (int i = 0; i < PlaceCount; i++)
+        {
+            int p = _rom[list + (i + turn) % PlaceCount], x = p & 15, y = (p >> 4) - 3;
+            if (y is >= 0 and <= 10 && IsFree(map, x, y)) yield return (x, y);
+        }
     }
 
     /// <summary>Where a screen's enemies stand (16-pixel tiles), only on free ground.</summary>

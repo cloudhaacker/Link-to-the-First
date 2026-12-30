@@ -11,22 +11,25 @@ public enum Hidden { Bomb, Burn, Rock, Grave, Statue, Recorder }
 /// </summary>
 public sealed class Hints
 {
-    private const int Wait = 20, Shine = 64;                 // frames he is on a screen before it is told; of the sparkle
+    // in frames: on a screen before it is told; of the sparkle; from one to the next, where it goes on; before a place is told of again
+    private const int Wait = 20, Shine = 64, Again = 180, Quiet = 300;
 
     private readonly ModContext _ctx;
     private readonly Func<bool> _hasRecorder;
-    private readonly HashSet<int> _told = new();             // the places told of this time
-    private int _at = -1, _since, _shine;
+    private readonly Dictionary<int, int> _told = new();     // the places told of, and when
+    private int _at = -1, _since, _shine, _now;
+    private bool _hides;
 
     public Hints(ModContext ctx, Func<bool> hasRecorder) => (_ctx, _hasRecorder) = (ctx, hasRecorder);
 
-    public bool Near { get => _ctx.Settings.Get("HintNear", false); private set => _ctx.Settings.Set("HintNear", value); }
+    /// <summary>0: silent; 1: told as he arrives; 2: and sparkling for as long as he stays.</summary>
+    public int Near { get => Math.Clamp(_ctx.Settings.Get("HintChime", _ctx.Settings.Get("HintNear", false) ? 1 : 0), 0, 2); private set => _ctx.Settings.Set("HintChime", value); }
     public bool OnMap { get => _ctx.Settings.Get("HintMap", false); private set => _ctx.Settings.Set("HintMap", value); }
     public bool OnlyNow { get => _ctx.Settings.Get("HintNow", false); private set => _ctx.Settings.Set("HintNow", value); }
 
     public ModMenu Menu() => new ModMenu("Hints", "Help with the hidden ways")
-        .Toggle("A chime when a secret is near", () => Near, v => Near = v,
-            "A chime, and a sparkle around Link, on a screen or in a dungeon room that hides something you have not opened. It does not say where. Once for each visit.")
+        .Choice("When a secret is near", new[] { "Nothing", "A chime and a sparkle", "And sparkles until it is open" }, () => Near, v => Near = v,
+            "A chime, and a sparkle around Link, each time he comes to a screen or a dungeon room that hides something you have not opened. It does not say where. The last choice goes on sparkling, without a sound, for as long as he is there.")
         .Toggle("Secrets on the map", () => OnMap, v => OnMap = v,
             "A sign on the spot itself: a bomb, a flame, arrows for what is pushed, a note for the recorder, a ! for a statue. Only where you have been, and gone once it is open. The plain grey map shows none.")
         .Toggle("Only what you can open now", () => OnlyNow, v => OnlyNow = v,
@@ -52,21 +55,28 @@ public sealed class Hints
     /// <summary>Another game file, or in and out of a dungeon: everything may be told again.</summary>
     public void Forget() { _told.Clear(); (_at, _shine) = (-1, 0); }
 
-    /// <summary>A frame with Link at a place. <paramref name="far"/>: a place told of that he has left behind.</summary>
-    public void Update(int place, Func<IEnumerable<Hidden>> hidden, Func<int, bool> far)
+    /// <summary>A frame with Link at a place.</summary>
+    public void Update(int place, Func<IEnumerable<Hidden>> hidden)
     {
         if (Game.World.FrameCounter % 32 == 0 && Game.Link.Bombs > 0 && !_ctx.FileData.Get("HadBombs", false)) _ctx.FileData.Set("HadBombs", true);
         Sparkle();
         if (place != _at)
         {
-            (_at, _since) = (place, 0);
-            _told.RemoveWhere(p => p != place && far(p));
+            (_at, _since, _hides) = (place, 0, false);
         }
+        _now++;
         // (looked at now and then: he may just have found what opens it)
-        if (++_since < Wait || _since % 10 != 0 || !Near || _told.Contains(place) || !hidden().Any(Tells)) return;
-        _told.Add(place);
-        _shine = Shine;
-        Game.Sound.PlayEffect(SoundEffect.Fairy);
+        if (++_since < Wait || _since % 10 != 0 || Near == 0) return;
+        bool hides = hidden().Any(Tells), found = hides && !_hides;
+        _hides = hides;
+        // (told once for each time he comes; back and forth over a screen's edge is not a new one; what he can open only now is)
+        if (found && (_since > Wait + 9 || !_told.TryGetValue(place, out int when) || _now - when > Quiet))
+        {
+            _told[place] = _now;
+            _shine = Shine;
+            Game.Sound.PlayEffect(SoundEffect.Fairy);
+        }
+        else if (hides && Near == 2 && _shine <= 0 && _now % Again < 10) _shine = Shine;
     }
 
     private static readonly ModImage[] s_stars =

@@ -78,7 +78,7 @@ public sealed partial class LinkToTheFirstMod
         for (int s = 0; s < 128; s++) LandMapScreen.Forget(s);
         Lay();
         _secrets.Search();
-        Enemies.Place(_ctx, _rom, _world, Land, Top);
+        Enemies.Set(_rom, Top);
         for (int level = 1; level <= 9; level++) _dungeons[level] = _dug[(quest, level)];
         _ctx.Log($"Quest {quest}: {differ.Count} screens differ, {_secrets.Count} hidden ways");
     }
