@@ -168,6 +168,7 @@ public static class Enemies
     {
         const int Away = 128, Near = 48, Edge = 16;
         var (vx, vy, vw, vh) = Game.World.View;
+        int Out(int x, int y) => Math.Max(Math.Max(vx - 16 - x, x - vx - vw), Math.Max(vy - 16 - y, y - vy - vh));
         bool Within(int x, int y, int by) => x > vx - 16 - by && x < vx + vw + by && y > vy - 16 - by && y < vy + vh + by;
         foreach (var s in Game.Actors.Sprites.ToList()) if (!Within(s.X, s.Y, Away)) s.Remove();
         foreach (var (_, o) in s_out) Hold(o.Sprite, o.From.Screen);
@@ -184,9 +185,9 @@ public static class Enemies
                     if (!Within(p.X, p.Y, Near) || Within(p.X, p.Y, Edge) && (!s_fresh || IsBeside(p.X, p.Y, 48)) || IsAbout(p)) continue;
                     if (free <= 0)
                     {
-                        // full: whoever is out of view and further from Link than this one makes room
-                        var last = s_out.Values.Where(o => o.Sprite.Exists && !Within(o.Sprite.X, o.Sprite.Y, Edge)).OrderByDescending(o => Far(o.Sprite.X, o.Sprite.Y)).FirstOrDefault().Sprite;
-                        if (last == null || Far(last.X, last.Y) <= Far(p.X, p.Y) + 32) continue;
+                        // full: whoever is further out of view than this one makes room
+                        var last = s_out.Values.Where(o => o.Sprite.Exists && !Within(o.Sprite.X, o.Sprite.Y, Edge)).OrderByDescending(o => Out(o.Sprite.X, o.Sprite.Y)).FirstOrDefault().Sprite;
+                        if (last == null || Out(last.X, last.Y) <= Out(p.X, p.Y)) continue;
                         s_out.Remove(last.Slot);
                         last.Remove();
                         free++;
@@ -196,7 +197,6 @@ public static class Enemies
             }
     }
 
-    private static int Far(int x, int y) => Math.Max(Math.Abs(Game.Link.X - x), Math.Abs(Game.Link.Y + 8 - y));
     private static bool IsBeside(int x, int y, int by) => Math.Abs(Game.Link.X - x) < by && Math.Abs(Game.Link.Y + 8 - y) < by;
 
     // ---- As in the first game: only those of the screen Link is on. They come out of smoke once he is there, on the squares the file has for
