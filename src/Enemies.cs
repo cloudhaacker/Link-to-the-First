@@ -120,6 +120,7 @@ public static class Enemies
         s_on = -1;
         s_coming.Clear();
         s_going.Clear();
+        s_bored.Clear();
     }
 
     // Put there; the game's own list of the area's sprites is told to forget him, or it would bring him in a second time.
@@ -160,7 +161,7 @@ public static class Enemies
         s_beaten.RemoveWhere(b => !s_visited.Contains(b.Screen) && Math.Max(Math.Abs(b.Screen % 16 - screen % 16), Math.Abs(b.Screen / 16 - screen / 16)) > 1);
     }
 
-    private static bool IsAbout(Place p) => s_beaten.Contains((p.Screen, p.Index)) || s_out.Values.Any(o => o.From == p);
+    private static bool IsAbout(Place p) => s_beaten.Contains((p.Screen, p.Index)) || s_out.Values.Any(o => o.From == p) || s_coming.Any(c => c.Place == p);
 
     // ---- Every screen's: each comes in just before his place is in view, and leaves once he is far out of it.
 
@@ -171,8 +172,9 @@ public static class Enemies
         int Out(int x, int y) => Math.Max(Math.Max(vx - 16 - x, x - vx - vw), Math.Max(vy - 16 - y, y - vy - vh));
         bool Within(int x, int y, int by) => x > vx - 16 - by && x < vx + vw + by && y > vy - 16 - by && y < vy + vh + by;
         foreach (var s in Game.Actors.Sprites.ToList()) if (!Within(s.X, s.Y, Away)) s.Remove();
-        foreach (var (_, o) in s_out) Hold(o.Sprite, o.From.Screen);
-        int free = Most - Game.Actors.Sprites.Count();
+        Come();
+        Follow();
+        int free = Most - Game.Actors.Sprites.Count() - s_coming.Count;
         for (int row = Math.Max(0, (vy - Near) / 16 - s_top) / 11; row < RomReader.Down && (s_top + row * 11) * 16 < vy + vh + Near; row++)
             for (int col = Math.Max(0, vx - Near) / RomReader.ScreenW; col < RomReader.Across && col * RomReader.ScreenW < vx + vw + Near; col++)
             {
@@ -182,7 +184,7 @@ public static class Enemies
                 {
                     var p = all[i];
                     // (not before Link's eyes, but where he has just come to; and never beside him)
-                    if (!Within(p.X, p.Y, Near) || Within(p.X, p.Y, Edge) && (!s_fresh || IsBeside(p.X, p.Y, 48)) || IsAbout(p)) continue;
+                    if (!Within(p.X, p.Y, Near) || Within(p.X, p.Y, Edge) && (!s_fresh || IsBeside(p.X, p.Y, 56)) || IsAbout(p)) continue;
                     if (free <= 0)
                     {
                         // full: whoever is further out of view than this one makes room
@@ -192,7 +194,9 @@ public static class Enemies
                         last.Remove();
                         free++;
                     }
-                    if (Bring(p, p.X, p.Y)) free--;
+                    // (Link has only just come: whoever is before his eyes gives him a moment)
+                    if (Within(p.X, p.Y, Edge) && p.Id != SpriteId.Fairy) { s_coming.Add(new Coming { Place = p, X = p.X, Y = p.Y, Smokes = true, Wait = Smoke.Lasts + Moment }); free--; }
+                    else if (Bring(p, p.X, p.Y)) free--;
                 }
             }
     }
@@ -207,7 +211,7 @@ public static class Enemies
     private static readonly List<(int X, int Y, int Age)> s_going = new();
     private static int s_on = -1, s_turn;
     private static bool s_came;
-    private const int Smoke = 36, FromEdge = 40;
+    private const int FromEdge = 40;
 
     private static void OneScreen(int screen, bool settled)
     {
@@ -227,24 +231,15 @@ public static class Enemies
         for (int i = s_going.Count - 1; i >= 0; i--)
         {
             var (x, y, age) = s_going[i];
-            Game.Graphics.DrawWorld(Puff(age), 0, x, y, 2);
-            if (age + 2 < Smoke) s_going[i] = (x, y, age + 2); else s_going.RemoveAt(i);
+            Smoke.Draw(x, y, age);
+            if (age + 2 < Smoke.Lasts) s_going[i] = (x, y, age + 2); else s_going.RemoveAt(i);
         }
         if (settled && !s_came)
         {
             s_came = true;
             Call(screen, left, top);
         }
-        foreach (var c in s_coming.ToArray())
-        {
-            if (--c.Wait > 0)
-            {
-                if (c.Smokes) Game.Graphics.DrawWorld(Puff(Smoke - c.Wait), 0, c.X, c.Y, 2);
-                continue;
-            }
-            s_coming.Remove(c);
-            Bring(c.Place, c.X, c.Y);
-        }
+        Come();
         // nobody leaves the screen; what was thrown or dropped past its edge is gone
         int right = left + RomReader.ScreenW - 16, bottom = top + RomReader.ScreenH - 16;
         foreach (var s in Game.Actors.Sprites.ToList())
@@ -257,6 +252,36 @@ public static class Enemies
             }
             Hold(s, screen);
         }
+    }
+
+    // ---- In between, as in this game: whoever is after Link comes along, off his own screen too, but only so far, and only a few at a time. Then he has
+    // enough of it and goes home. There is no line that stops him: he turns round.
+
+    private const int Moment = 20, Far = 104, Followers = 2, Enough = 240;
+    private static readonly Dictionary<int, int> s_bored = new();              // by slot: for how long yet
+
+    private static void Follow()
+    {
+        int after = 0;
+        foreach (var (slot, o) in s_out.OrderBy(o => s_bored.ContainsKey(o.Key)))
+        {
+            var s = o.Sprite;
+            if (!s.IsActive) continue;
+            int left = o.From.Screen % 16 * RomReader.ScreenW, top = s_top * 16 + o.From.Screen / 16 * RomReader.ScreenH - 4;
+            int dx = s.X < left ? s.X - left : Math.Max(0, s.X - (left + RomReader.ScreenW - 16)), dy = s.Y < top ? s.Y - top : Math.Max(0, s.Y - (top + RomReader.ScreenH - 12));
+            int off = Math.Max(Math.Abs(dx), Math.Abs(dy));
+            if (s_bored.TryGetValue(slot, out int yet))
+            {
+                if (yet > 0) s_bored[slot] = yet - 1; else if (off == 0) s_bored.Remove(slot);
+            }
+            else if (off > Far || off > 0 && ++after > Followers) s_bored[slot] = Enough;
+            else continue;
+            bool round = false;
+            if (dx != 0 && Math.Sign(s.VelocityX) == Math.Sign(dx)) { s.VelocityX = -s.VelocityX; round = Math.Abs(s.VelocityX) >= Math.Abs(s.VelocityY); }
+            if (dy != 0 && Math.Sign(s.VelocityY) == Math.Sign(dy)) { s.VelocityY = -s.VelocityY; round |= Math.Abs(s.VelocityY) >= Math.Abs(s.VelocityX); }
+            if (round && o.From.Id is SpriteId.Octorok or SpriteId.Moblin or SpriteId.Lynel) s.Facing = Math.Abs(s.VelocityX) >= Math.Abs(s.VelocityY) ? s.VelocityX < 0 ? Facing.Left : Facing.Right : s.VelocityY < 0 ? Facing.Up : Facing.Down;     // (whoever walks looks where he goes)
+        }
+        foreach (int slot in s_bored.Keys.ToArray()) if (!s_out.ContainsKey(slot)) s_bored.Remove(slot);
     }
 
     // As in the first game none leaves his screen: else those that hop after Link would gather round him from all sides.
@@ -278,6 +303,21 @@ public static class Enemies
         (s.VelocityX, s.VelocityY) = ((int)(Math.Cos(way) * fast), (int)(Math.Sin(way) * fast));
     }
 
+    // Those called: each out of his smoke, once his time has come.
+    private static void Come()
+    {
+        foreach (var c in s_coming.ToArray())
+        {
+            if (--c.Wait > 0)
+            {
+                if (c.Smokes && c.Wait <= Smoke.Lasts) Smoke.Draw(c.X, c.Y, Smoke.Lasts - c.Wait);
+                continue;
+            }
+            s_coming.Remove(c);
+            Bring(c.Place, c.X, c.Y);
+        }
+    }
+
     private static void Call(int screen, int left, int top)
     {
         var all = s_places[screen].Where(p => !IsAbout(p)).ToList();
@@ -292,24 +332,8 @@ public static class Enemies
             var (x, y) = (p.X, p.Y);
             if (p.Id == SpriteId.Fairy) { s_coming.Add(new Coming { Place = p, X = x, Y = y, Wait = 1 }); continue; }      // (she is there already)
             if (squares.Count > 0) (x, y) = (left + squares[n % squares.Count].X * 16, top + squares[n % squares.Count].Y * 16);
-            s_coming.Add(new Coming { Place = p, X = x, Y = y, Smokes = !edges, Wait = edges ? FromEdge * (n + 1) : Smoke });
+            s_coming.Add(new Coming { Place = p, X = x, Y = y, Smokes = !edges, Wait = edges ? FromEdge * (n + 1) : Smoke.Lasts });
             n++;
         }
-    }
-
-    // Smoke: a cloud that swells, thins out and is gone.
-    private static readonly ModImage[] s_puffs = { Cloud(4.5, 0), Cloud(7, 0), Cloud(7.5, 1), Cloud(7.5, 2) };
-    private static ModImage Puff(int age) => s_puffs[Math.Clamp(age * 4 / Smoke, 0, 3)];
-    private static ModImage Cloud(double size, int holes)
-    {
-        var px = new uint[256];
-        for (int y = 0; y < 16; y++)
-            for (int x = 0; x < 16; x++)
-            {
-                double dx = x - 7.5, dy = y - 7.5, far = Math.Sqrt(dx * dx + dy * dy), rim = size - 1.2 + Math.Sin(Math.Atan2(dy, dx) * 6) * 0.9;
-                if (far > rim || holes > 0 && far < rim * holes * 0.36 || holes == 2 && ((x ^ y) & 3) == 0) continue;
-                px[y * 16 + x] = far > rim - 1.3 ? 0xFFB08878u : far > rim - 3 ? 0xFFF0D8C8u : 0xFFFFFFFFu;
-            }
-        return new ModImage(16, 16, px);
     }
 }

@@ -10,7 +10,7 @@ public sealed partial class LinkToTheFirstMod : Mod
 {
     public override string Id => "LinkToTheFirst";
     public override string Name => "Link to the First";
-    public override Version Version => new(0, 23, 0);
+    public override Version Version => new(0, 24, 0);
     public override string Author => "cloudhaacker, Claude AI";
     public override string Description => "EARLY TEST. The original NES game, played inside Triforge: the whole overworld, both quests with their nine dungeons each, and the endings. "
         + "Play it in Zelda 3's look or in the classic NES look, scrolling smoothly or screen by screen, and switch at any time. Maps that fill in as you explore, optional hints, saves that go on where you stopped, achievements of its own.\n\n"
@@ -81,12 +81,12 @@ public sealed partial class LinkToTheFirstMod : Mod
         _music.KeepRecordings(Game.World.ModWorld == _world || UnderOurs);
     }
 
-    private ModMenu Menu() => new ModMenu("Link to the First", "Early test 0.23")
+    private ModMenu Menu() => new ModMenu("Link to the First", "Early test 0.24")
         .Text(() => _status)
         .Choice("Scrolling", new[] { "Smooth", "Screen by screen" }, () => ByScreen ? 1 : 0, v => _ctx.Settings.Set("ByScreen", v == 1),
             "Or press L and R together while playing. Smooth follows Link. Screen by screen stays still until he walks off the edge, and plays in 4:3.")
         .Choice("Enemies outdoors", new[] { "Everywhere in view", "About half as many", "Only on Link's screen, as in Zelda 1" }, () => ByScreen ? 2 : _ctx.Settings.Get("Foes", 0), v => _ctx.Settings.Set("Foes", v),
-            "For smooth scrolling, where several screens' enemies are in view at once. Only on Link's screen: they appear out of smoke as he comes to it, and the others are not there yet. Screen by screen always does that.")
+            "For smooth scrolling, where several screens' enemies are in view at once. They may follow Link a little way off their own screen, then go home. Only on Link's screen: they appear out of smoke as he comes to it, and the others are not there yet. Screen by screen always does that.")
         .Choice("Look", new[] { "Zelda 3", "NES" }, () => Nes ? 1 : 0, v => _ctx.Settings.Set("Nes", v == 1),
             "Or hold L and R together for a second while playing. Zelda 3 draws the land, the dungeons and everyone in them with what Triforge's own game has. NES is the classic look: your ROM's own graphics for all of it, Link, the enemies and the opening too.")
         .Choice("Opening", new[] { "Zelda 1's", "Only the mod's name" }, () => _ctx.Settings.Get("Opening", true) ? 0 : 1, v => _ctx.Settings.Set("Opening", v == 0),
@@ -453,10 +453,28 @@ public sealed partial class LinkToTheFirstMod : Mod
         _rod.Update();
         bool hide = !_ctx.Settings.Get("MagicMeter", false);
         if (hide != _hiddenMeter) Game.Ui.Hud.SetPart(HudPart.MagicMeter, 0, 0, _hiddenMeter = hide);
+        TakeOutMeter(hide);
         // the meter's column holds the item box's left side too: drawn again
         if (hide && Game.Graphics.IsHudShown) Game.Graphics.DrawHud(s_boxSide, 0, 37, 20);     // (the engine slides it with the bar, as the menu comes and goes)
         foreach (var d in _dungeons.Values) d.ByScreen = ByScreen;
         foreach (var d in _dungeons.Values) d.Fanfare = _music.IsFirst("D" + d.Level) ? _music.Songs.PathOf(OriginalMusic.Triforce) : null;
+    }
+    // The game goes on writing the hidden meter in its own table of the bar, unseen. A mod that lays light over the picture (Open Dungeons) reads
+    // there what the bar covers, and would leave a dark shape of it: taken out of there too.
+    private readonly ushort[] _meter = new ushort[18];
+    private bool _meterOut;
+    private void TakeOutMeter(bool hide)
+    {
+        const ushort blank = 0x207F;
+        if (!hide && !_meterOut || (int)Game.World.Module is < 6 or 0x14) return;
+        for (int i = 0; i < _meter.Length; i++)
+        {
+            int at = i / 3 * 32 + 2 + i % 3;
+            ushort there = Game.Memory.Get_hud_tile_indices_buffer(at);
+            if (hide && there != blank) { _meter[i] = there; Game.Memory.Set_hud_tile_indices_buffer(at, blank); }
+            else if (!hide && there == blank && _meter[i] != 0) Game.Memory.Set_hud_tile_indices_buffer(at, _meter[i]);
+        }
+        _meterOut = hide;
     }
     private static readonly ModImage s_boxSide = BoxSide();
     private static ModImage BoxSide()

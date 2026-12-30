@@ -525,6 +525,7 @@ public sealed class Dungeon
         _lit = false;
         _shutters = _clear = _blockDone = _hadEnemies = _inside = _strict = _arrived = _hurt = false;
         _alive.Clear();
+        _coming.Clear();
         _handWait = 60;
         _thrown = 0;
         _handsLeft = 0;
@@ -542,6 +543,7 @@ public sealed class Dungeon
         if (_alive.Any(f => f.Kind == Hands)) { Game.Memory.flag_is_link_immobilized = Game.Memory.link_disable_sprite_damage = 0; WallHand.TookLink = false; }
         foreach (var f in _alive) if (f.Sprite.Exists) f.Sprite.Remove();
         _alive.Clear();
+        _coming.Clear();
         foreach (var s in Game.Actors.ModSprites.ToArray()) if (s.ModType is { } t && DungeonSprites.IsOurs(t)) s.Remove();
     }
 
@@ -616,6 +618,7 @@ public sealed class Dungeon
         if (_spared && strict) { _spared = false; Game.Memory.countdown_for_blink = 90; }      // (someone may stand right where he is)
         if (Taken()) return;
         DrawPerson();
+        Come();
         CountEnemies();
         DrawItem();
         Money();
@@ -639,7 +642,7 @@ public sealed class Dungeon
     {
         if (InCellar) { Walls(); return; }
         bool shut = Sides.Any(s => _room.DoorOn(s) == Door.Shutter);
-        if (shut && !_clear && _alive.All(f => !f.Counts) && _handsLeft <= 0 && _room.OpensOnceClear) _shutters = true;   // (nobody left in there)
+        if (shut && !_clear && _alive.All(f => !f.Counts) && !_coming.Any(c => c.Counts) && _handsLeft <= 0 && _room.OpensOnceClear) _shutters = true;   // (nobody left in there)
         if (Level == Last && _at == _rom.BossRoomOf(Last) && IsTaken(_at)) _shutters = true;
         if (shut && !_shutters && !quiet) Game.Sound.PlayEffect(SoundEffect.DoorShut);
         if (shut) Refresh(); else Walls();
@@ -707,10 +710,31 @@ public sealed class Dungeon
             if (kind is 0x32 or 0x3C) at = (kind == 0x32 ? 9 : 7, 5);
             if (kind is 0x33 or 0x34 or 0x38 or 0x39) at = (8, 5);
             if (kind is >= 0x42 and <= 0x45) { Spawn(kind, 120, Top + 28, true, true); continue; }
-            Spawn(kind, at.X * 16, Top + at.Y * 16 - 8, !bubble, !bubble);
-            if (kind is 0x41 or 0x3A or 0x3B && places.TryDequeue(out var second)) Spawn(kind, second.X * 16, Top + second.Y * 16 - 8, true, false);   // (there are two)
+            // (a master is there already; the others come out of smoke, which gives Link a moment to look round)
+            Action<int, int, int, bool, bool> bring = kind is <= 0x30 and not 0x2F or 0x3A or 0x3B or 0x41 ? Call : Spawn;
+            bring(kind, at.X * 16, Top + at.Y * 16 - 8, !bubble, !bubble);
+            if (kind is 0x41 or 0x3A or 0x3B && places.TryDequeue(out var second)) bring(kind, second.X * 16, Top + second.Y * 16 - 8, true, false);   // (there are two)
         }
-        _hadEnemies = _alive.Any(a => a.Counts);
+        _hadEnemies = _alive.Any(a => a.Counts) || _coming.Any(c => c.Counts);
+    }
+
+    // Those of this room still in their smoke.
+    private readonly List<(int Kind, int X, int Y, bool Counts, bool Listed)> _coming = new();
+    private int _smoke;
+
+    private void Call(int kind, int x, int y, bool counts, bool listed)
+    {
+        _coming.Add((kind, x, y, counts, listed));
+        _smoke = 0;
+    }
+
+    private void Come()
+    {
+        if (_coming.Count == 0) return;
+        foreach (var c in _coming) Smoke.Draw(WX(c.X), WY(c.Y), _smoke);
+        if (++_smoke < Smoke.Lasts) return;
+        foreach (var c in _coming) Spawn(c.Kind, c.X, c.Y, c.Counts, c.Listed);
+        _coming.Clear();
     }
 
     private void Spawn(int kind, int x, int y, bool counts, bool listed)
@@ -749,7 +773,7 @@ public sealed class Dungeon
         }
         if (InCellar) return;
         DropHands();
-        if (_clear || !_arrived || _scene is > 0 and <= Dark || _alive.Any(a => a.Counts) || _room.Enemies == Hands && _handsLeft > 0) return;
+        if (_clear || !_arrived || _scene is > 0 and <= Dark || _alive.Any(a => a.Counts) || _coming.Any(c => c.Counts) || _room.Enemies == Hands && _handsLeft > 0) return;
         _clear = true;
         if (_at == _rom.BossRoomOf(Level) && !_ctx.FileData.Get(Key("Boss", _at), false))
         {

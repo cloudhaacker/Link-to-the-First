@@ -13,7 +13,7 @@ If you are not sure, leave everything as it is. The first choice in each list be
 | Option | Choices | What it does |
 |---|---|---|
 | **Scrolling** | **Smooth** / Screen by screen | Smooth follows Link. Screen by screen stays still until he walks off the edge, and plays in 4:3. L + R switches it while you play. |
-| **Enemies outdoors** | **Everywhere in view** / About half as many / Only on Link's screen, as in Zelda 1 | For smooth scrolling, where several screens' enemies are in view at once. With the last one they appear out of smoke as Link comes to a screen. Screen by screen always does that. |
+| **Enemies outdoors** | **Everywhere in view** / About half as many / Only on Link's screen, as in Zelda 1 | For smooth scrolling, where several screens' enemies are in view at once. They may follow Link a little way off their own screen, then turn round and go home. With the last one they appear out of smoke as Link comes to a screen. Screen by screen always does that. |
 | **Look** | **Zelda 3** / NES | Zelda 3 uses that game's graphics. NES is the classic look, with your ROM's own graphics for the land, the enemies, Link and the opening. Hold L + R for a second to switch while you play. |
 | **Opening** | **Zelda 1's** / Only the mod's name | The original title, story and treasures, or straight to the point. |
 
@@ -41,7 +41,7 @@ The same land with other dungeons, other secrets and tougher enemies. Each game 
 
 | Choice | What it does |
 |---|---|
-| **Lamp light** | Caves and dungeons are dim. Link, his candle and the fires light them up. |
+| **Lamp light** | Caves and dungeons are dim. Link, his candle and the fires light them up. (Using Beardmo's Open Dungeons too? The lantern's light outdoors by day comes from that mod: its option "Lantern light outdoors" turns it off.) |
 | As dark as the night | Darker than that, like outdoors at night. |
 | Dark rooms only | Everything is bright except the rooms that are meant to be dark. |
 | Flat, as in Zelda 1 | No light effects. |
