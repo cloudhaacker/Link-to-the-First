@@ -293,7 +293,9 @@ public sealed class Dungeon
                 int gx = p % _partsAcross * 64 + x, gy = p / _partsAcross * 64 + y;
                 bool inIt = RoomAtTile(gx, gy) == _at, bridged = inIt && _ladder.At is { } on && gx % W / 2 == on.X && (gy - Top / 8) % H / 2 == on.Y;
                 bool wall = !bridged && (_strict && _passing == 0 && inIt ? Wall(_map, s => open[s], gx % W, (gy - Top / 8) % H) || Stops(gx % W, (gy - Top / 8) % H) : DefaultWall(gx, gy));
-                byte kind = (byte)(wall ? TileBehavior.Solid : TileBehavior.Floor);
+                // what stands inside the room, water, blocks and statues, stops no weapon; its walls do
+                bool low = wall && inIt && gx % W is >= 4 and < 28 && (gy - Top / 8) % H is >= 4 and < 18;
+                byte kind = (byte)(!wall ? TileBehavior.Floor : low ? Shots.Low : TileBehavior.Solid);
                 Game.Memory.Set_dung_bg2_attr_table(y * 64 + x, kind);
                 Game.Memory.Set_dung_bg1_attr_table(y * 64 + x, kind);
             }

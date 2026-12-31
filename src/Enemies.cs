@@ -18,7 +18,7 @@ public static class Enemies
         0x1A => SpriteId.Ropa,   // a plant that hops, for the flower that spins and flies
         0x21 => SpriteId.Poe,
         0x2F => SpriteId.Fairy,
-        _ => null,                      // the falling rocks: not yet
+        _ => null,                      // (the falling rocks: Hazards)
     };
 
     /// <summary>Which of them are about: every screen's that comes into view, about half of those, or as in the first game.</summary>
@@ -117,6 +117,7 @@ public static class Enemies
     private static void Begin()
     {
         s_fresh = true;
+        Hazards.Forget();
         s_on = -1;
         s_coming.Clear();
         s_going.Clear();
@@ -136,6 +137,8 @@ public static class Enemies
         return true;
     }
 
+    /// <summary>None leaves his own screen; else whoever is after Link comes along a little way.</summary>
+    public static bool Walls;
     private static Way s_way;
     private static bool s_fresh = true;
 
@@ -255,11 +258,14 @@ public static class Enemies
         }
     }
 
-    // ---- In between, as in this game: whoever is after Link comes along, off his own screen too. There is no line that stops him: the further he is
+    // ---- In between. With walls none leaves his screen, but he goes on after Link as long as that one is a few steps from it: whoever stands at the
+    // border has soon enough of it, and once Link is further away all of them have, and spread over their screen again.
+    // Without, as in this game: whoever is after Link comes along, off his own screen too. There is no line that stops him: the further he is
     // from home, the sooner he has enough of it, and sooner still if others are out already. Then he goes back to some place of his own, in the way
     // he moves, and leaves Link alone for a while, so that nobody waits at the border. Link on their screen has all of them after him again.
 
     private const int Moment = 20, Followers = 2, Enough = 240, Inside = 32, Edge = 16;
+    private const int Sees = 96;                                               // six steps
     private const double Waits = 0.006;                                       // whoever stands at the border with Link beyond it: three seconds or so
     private static readonly Dictionary<int, Home> s_bored = new();             // by slot
 
@@ -270,7 +276,7 @@ public static class Enemies
 
     private static void Follow(int screen)
     {
-        int after = 0;
+        int after = 0, lx = Game.Link.X + 8, ly = Game.Link.Y + 12;
         foreach (var (slot, o) in s_out.OrderBy(o => s_bored.ContainsKey(o.Key)))
         {
             var s = o.Sprite;
@@ -282,15 +288,18 @@ public static class Enemies
                 dy = s.Y < top + by ? s.Y - top - by : Math.Max(0, s.Y - (top + RomReader.ScreenH - 12 - by));
                 return Math.Max(Math.Abs(dx), Math.Abs(dy));
             }
-            int off = Off(0, out _, out _);
+            if (Walls) Hold(s, o.From.Screen);
+            int off = Off(0, out _, out _), beyond = Math.Max(Math.Max(left - lx, lx - left - RomReader.ScreenW), Math.Max(top + 4 - ly, ly - top - 4 - RomReader.ScreenH));
+            bool lost = Walls && beyond > Sees;
             if (!s_bored.TryGetValue(slot, out var home))
             {
-                double tires = off > 0 ? Tires(off, ++after > Followers) : screen != o.From.Screen && Off(Edge, out _, out _) > 0 ? Waits : 0;
+                double tires = off > 0 ? Tires(off, ++after > Followers) : lost ? 0.05
+                    : screen != o.From.Screen && Off(Edge, out _, out _) > 0 ? Walls && ++after > Followers ? 0.05 : Waits : 0;
                 if (tires == 0 || Random.Shared.NextDouble() >= tires) continue;
                 s_bored[slot] = home = new Home { For = Enough + Random.Shared.Next(Enough), WasX = s.X, WasY = s.Y, State = s.AiState };
                 Choose(home, left, top);
             }
-            else if (off == 0 && (home.For <= 0 || screen == o.From.Screen)) { s_bored.Remove(slot); continue; }
+            else if (off == 0 && (home.For <= 0 && !lost || screen == o.From.Screen)) { s_bored.Remove(slot); continue; }
             home.For--;
             if (Math.Abs(s.X - home.WasX) > 8 || Math.Abs(s.Y - home.WasY) > 8) (home.WasX, home.WasY) = (s.X, s.Y);       // (struck back, or moved by something else)
             if (Math.Abs(home.X - s.X) < 12 && Math.Abs(home.Y - s.Y) < 12) Choose(home, left, top);

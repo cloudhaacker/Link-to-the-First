@@ -36,6 +36,12 @@ public sealed partial class RomReader
         return (b & 15) * 2 + (b >> 7);
     }
 
+    /// <summary>One lives in a screen's water.</summary>
+    public bool HasZora(int screen) => (_rom[Attributes + screen] & 8) != 0;
+    /// <summary>Rocks fall there.</summary>
+    public bool HasRocks(int screen) => EnemiesOf(screen).Contains(Falling);
+    private const int Falling = 0x1F;
+
     /// <summary>A screen's enemies are not there: they walk in from its edges.</summary>
     public bool ComeFromEdges(int screen) => (_rom[Attributes + 0x280 + screen] & 8) != 0;
 

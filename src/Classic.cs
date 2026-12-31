@@ -49,6 +49,14 @@ public sealed class Classic
             else Put(s, Of(k, Step(s, 3), 3, true), p);
         });
         Foe(SpriteId.MiniMoldorm, 0x41, Worm);
+        Foe(SpriteId.FireballZora, 0x11, (s, k, p) =>
+        {
+            if (Hazards.IsFire(s)) { Put(s, Piece(0x44, Clock & 3), p, false, false, 0); return; }
+            if (s.AiState == 0) return;
+            bool up = s.AiState == 2;
+            Put(s, Of(k, up ? Game.Link.Y < s.Y ? 3 : 2 : Step(s, 3), 0, true), p);
+        });
+        Foe(SpriteId.Boulder, 0x20, (s, k, p) => Put(s, Of(k, Step(s, 3), 0, false), p));
         Foe(SpriteId.OctorokRock, 0, (s, _, p) => Put(s, Piece(0x9E, 0), p, false, false, 4));
         Foe(SpriteId.Arrow, 0, (s, _, p) => Arrow(s, p));
         Foe(SpriteId.Fairy, 0, (s, _, p) => Put(s, Piece(Step(s, 2) == 0 ? 0x50 : 0x52, 2), p, false, false, 4));

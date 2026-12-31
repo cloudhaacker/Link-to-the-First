@@ -133,6 +133,7 @@ public static class Strength
         if (s == null) return 0;
         if (s.ModType is { } type) return type is IShot shot ? shot.KindOf(s) : s_kinds.GetValueOrDefault(type);
         var id = s.GameType;
+        if (id == SpriteId.FireballZora) return Hazards.IsFire(s) ? Fireball : 0x11;
         if (Classic.Kinds.TryGetValue(s.Slot, out int k) && (Enemies.For(k) ?? DungeonSprites.GameOwn(k)) == id) return k;
         return Usual(id);
     }
@@ -142,7 +143,7 @@ public static class Strength
     {
         SpriteId.OctorokRock => Rock, SpriteId.Arrow => Arrow, SpriteId.ArmosStatue => 0x1E, SpriteId.Poe => 0x22, SpriteId.Octorok => 0x07, SpriteId.Moblin => 0x04,
         SpriteId.Lynel => 0x02, SpriteId.Tektite => 0x0E, SpriteId.Leever => 0x10, SpriteId.Ropa => 0x1A, SpriteId.Blob => 0x15, SpriteId.Keese => 0x1B,
-        SpriteId.Rope => 0x28, SpriteId.Stalfos => 0x2A, SpriteId.Gibdo => 0x30, SpriteId.MiniMoldorm => 0x41, SpriteId.BlueZazak => SwordShot, _ => 0
+        SpriteId.Rope => 0x28, SpriteId.Stalfos => 0x2A, SpriteId.Gibdo => 0x30, SpriteId.MiniMoldorm => 0x41, SpriteId.BlueZazak => SwordShot, SpriteId.Boulder => 0x20, _ => 0
     };
 
     /// <summary>One of the engine's own, once it has set him up: as strong as in the first game.</summary>

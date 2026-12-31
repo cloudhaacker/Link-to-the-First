@@ -6,7 +6,7 @@
 
 <p align="center">
   <b>The original NES Zelda, both quests, played inside the <a href="https://github.com/Lejiww/Triforge">Triforge</a> engine from your own ROM.</b><br>
-  Early test 0.25.0
+  Early test 0.27.0
 </p>
 
 <p align="center">
@@ -42,7 +42,7 @@ Give the mod a profile of its own if you also play Zelda 3 in Triforge.
 ## What is in it
 
 **The quest**
-- All 128 screens of the overworld, with their caves, shops and hidden ways
+- All 128 screens of the overworld, with their caves, shops and hidden ways, the Zoras in the water and the falling rocks
 - All nine dungeons with their bosses, up to Ganon
 - The second quest, with its own nine dungeons, secrets and rules. It is offered after the ending, or name a new game file ZELDA
 - Zelda, and the original ending and credits run from your ROM
@@ -107,12 +107,10 @@ If you use the Music packs mod, its packs show up in the list by themselves. [Mo
 ## What is planned
 
 - A choose-your-file screen in Zelda 1's look
-- Falling rocks and Zoras
 - Bait that draws enemies
 - More of the NES look: the status bar, bombs and explosions
 - New art for the bosses in the Zelda 3 look
 - Square-cornered cliffs, closer to the original map
-- A place on the launcher's own Browse page
 
 Plans can change, and nothing here has a date.
 

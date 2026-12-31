@@ -10,7 +10,7 @@ public sealed partial class LinkToTheFirstMod : Mod
 {
     public override string Id => "LinkToTheFirst";
     public override string Name => "Link to the First";
-    public override Version Version => new(0, 25, 0);
+    public override Version Version => new(0, 27, 0);
     public override string Author => "cloudhaacker, Claude AI";
     public override string Description => "EARLY TEST. The original NES game, played inside Triforge: the whole overworld, both quests with their nine dungeons each, and the endings. "
         + "Play it in Zelda 3's look or in the classic NES look, scrolling smoothly or screen by screen, and switch at any time. Maps that fill in as you explore, optional hints, saves that go on where you stopped, achievements of its own.\n\n"
@@ -41,7 +41,7 @@ public sealed partial class LinkToTheFirstMod : Mod
     private Buttons _held;
     private int _both;
     private bool _quiet;
-    private bool _justOut, _shaped;
+    private bool _justOut, _shaped, _landed;
     private string _status = "No ROM chosen yet.";
 
     public override void Load(ModContext ctx)
@@ -81,7 +81,7 @@ public sealed partial class LinkToTheFirstMod : Mod
         _music.KeepRecordings(Game.World.ModWorld == _world || UnderOurs);
     }
 
-    private ModMenu Menu() => new ModMenu("Link to the First", "Early test 0.25")
+    private ModMenu Menu() => new ModMenu("Link to the First", "Early test 0.27")
         .Text(() => _status)
         .Choice("Scrolling", new[] { "Smooth", "Screen by screen" }, () => ByScreen ? 1 : 0, v => _ctx.Settings.Set("ByScreen", v == 1),
             "Or press L and R together while playing. Smooth follows Link. Screen by screen stays still until he walks off the edge, and plays in 4:3.")
@@ -100,6 +100,12 @@ public sealed partial class LinkToTheFirstMod : Mod
         }), "It is copied into this mod's folder on your computer, and nowhere else.")
         .Choice("Sword beam", new[] { "Zelda 1", "Zelda 3" }, () => Beam ? 0 : 1, v => _ctx.Settings.Set("SwordBeam", v == 0),
             "Zelda 1: with all hearts full every sword throws its beam. Zelda 3: only the Master Sword does. The spin attack stays either way.")
+        .Choice("Enemies at the edge of their screen", new[] { "Stay on it", "Follow a little way" }, () => Enemies.Walls ? 0 : 1, v => _ctx.Settings.Set("FoesStay", v == 0),
+            "For smooth scrolling. Stay on it: they lose interest once Link is some six steps away, and spread out again. Follow a little way: they come after him, and turn back sooner the further they are from home.")
+        .Choice("Arrows", new[] { "A rupee each, as in Zelda 1", "Counted, as in Zelda 3" }, () => ArrowsCost ? 0 : 1, v => _ctx.Settings.Set("ArrowsCost", v == 0),
+            "A rupee each: buy or find arrows once, and each shot costs a rupee; the number beside the arrow is how many you can pay for. Counted: a shop sells 30, and you find more.")
+        .Choice("Weapons at trees and cliffs", new[] { "Fly over, as in Zelda 1", "Stop, as in Zelda 3" }, () => TallStops ? 1 : 0, v => { _ctx.Settings.Set("TallStops", v == 1); LayAgain(); },
+            "Outdoors, for sword beams, arrows, boomerangs and magic, the enemies' too. In Zelda 1 they fly over everything. Water, rocks, bushes, graves and statues never stop them.")
         .Choice("Magic meter", new[] { "Hidden", "Shown" }, () => _ctx.Settings.Get("MagicMeter", false) ? 1 : 0, v => _ctx.Settings.Set("MagicMeter", v == 1),
             "Zelda 1 has no magic, so nothing here uses it.")
         .Choice("Dark rooms", new[] { "Until the candle burns", "Never" }, () => _ctx.Settings.Get("DarkRooms", true) ? 0 : 1, v => _ctx.Settings.Set("DarkRooms", v == 0),
@@ -282,7 +288,7 @@ public sealed partial class LinkToTheFirstMod : Mod
         Lay();
         if (Game.World.IsIndoors) return;
         _wait = 60;
-        _justOut = true;
+        _justOut = _landed = true;
         Game.World.ModWorlds.Warp(_world, _world.AddExit(Land, (Game.Link.X + 8) / 16, (Game.Link.Y + 12) / 16), Facing.Up);   // (without the walk down out of a door)
     }
 
@@ -351,7 +357,7 @@ public sealed partial class LinkToTheFirstMod : Mod
         var at = _back.Split(' ');
         _back = null;
         BeginAt(_start);
-        _justOut = true;                                             // (a way in he stands on waits until he has stepped off it)
+        _justOut = _landed = true;                                             // (a way in he stands on waits until he has stepped off it)
         if (at[0] == "L") { Game.Memory.countdown_for_blink = 90; return false; }      // (someone may stand right where he is)
         _wait = 60;
         if (at[0] == "C") { _caves.Nes = Nes; Game.World.EnterEntrance(_caveDoor); return true; }
@@ -370,6 +376,19 @@ public sealed partial class LinkToTheFirstMod : Mod
         var map = _rom.Screen(row / 11 * 16 + x / 16);
         int at = row % 11 * 2 * RomReader.TilesW + x % 16 * 2;
         return !_rom.IsSolid(map[at]) && !_rom.IsSolid(map[at + 1]) && !_rom.IsSolid(map[at + RomReader.TilesW]) && !_rom.IsSolid(map[at + RomReader.TilesW + 1]);
+    }
+
+    // Put on a square of the land, he stands with his feet in the one below: where that stops him, among trees, he could go neither left nor right.
+    private void StandClear()
+    {
+        if (!_landed || (int)Game.World.Module != 9 || Game.Memory.submodule_index != 0 || Game.Link.State != LinkState.Ground) return;
+        _landed = false;
+        int x = (Game.Link.X + 8) / 16, y = (Game.Link.Y + 12) / 16;
+        bool Stops(int by) => Game.World.Tiles.BehaviorAt(x * 16 + by, y * 16 + 20) is { } kind && (kind == TileBehavior.Solid || kind == Shots.Low);
+        if (Game.Link.Y + 24 > (y + 1) * 16 && (Stops(2) || Stops(13))) (Game.Link.X, Game.Link.Y) = (x * 16, y * 16 - 8);
+        // (a game saved right here goes on beside the stairs)
+        if (IsFree(x, y)) return;
+        foreach (var (dx, dy) in new[] { (0, 1), (-1, 0), (1, 0), (0, -1) }) if (IsFree(x + dx, y + dy)) { _spot = (x + dx, y + dy); return; }
     }
 
     private void KeepSpot()
@@ -451,6 +470,8 @@ public sealed partial class LinkToTheFirstMod : Mod
         Art.Nes = Nes;
         _classic.Update(Nes);
         _rod.Update();
+        if (Game.World.IsPlaying && (UnderOurs || Game.World.ModWorld == _world)) Purse();
+        Enemies.Walls = _ctx.Settings.Get("FoesStay", true);
         bool hide = !_ctx.Settings.Get("MagicMeter", false);
         if (hide != _hiddenMeter) Game.Ui.Hud.SetPart(HudPart.MagicMeter, 0, 0, _hiddenMeter = hide);
         TakeOutMeter(hide);
@@ -488,6 +509,52 @@ public sealed partial class LinkToTheFirstMod : Mod
         }
         return new ModImage(5, 22, px);
     }
+    private bool ArrowsCost => _ctx.Settings.Get("ArrowsCost", true);
+
+    // ---- What Link carries, as the first game counts it. Each frame of play.
+
+    private readonly BottleContent[] _drunk = new BottleContent[4];
+    private int _arrows = -1;
+    private void Purse()
+    {
+        // the keys show everywhere: the engine has a count for its dungeons only
+        byte keys = (byte)Math.Clamp(_ctx.FileData.Get("Keys", 0), 0, 99);
+        if (DungeonHere == null && Game.Memory.link_num_keys != keys)
+        {
+            Game.Memory.link_num_keys = keys;
+            Game.Link.Bombs = Game.Link.Bombs;                   // (has the numbers written again)
+        }
+
+        // the red medicine is for twice: what is left of it is the blue one
+        var bottles = Game.Items.Bottles;
+        for (int i = 0; i < _drunk.Length; i++)
+        {
+            if (_drunk[i] == BottleContent.RedPotion && bottles[i].Content == BottleContent.Empty) bottles[i].Content = BottleContent.BluePotion;
+            _drunk[i] = bottles[i].Content;
+        }
+
+        // arrows, once he has any, are paid for as they are shot
+        if (!_ctx.FileData.Get("HasArrows", false))
+        {
+            _arrows = -1;
+            if (Game.Link.Arrows == 0) return;
+            _ctx.FileData.Set("HasArrows", true);
+        }
+        if (!ArrowsCost) { _arrows = -1; return; }
+        int there = Game.Link.Arrows;
+        if (_arrows - there is 1 or 2) Game.Link.Rupees -= Math.Min(Game.Link.Rupees, _arrows - there);
+        _arrows = Math.Min(Game.Link.Rupees, 30);
+        if (there != _arrows) Game.Link.Arrows = _arrows;
+        _arrows = Game.Link.Arrows;
+    }
+
+    private bool TallStops => _ctx.Settings.Get("TallStops", false);
+    private void LayAgain()
+    {
+        if (_rom == null) return;
+        _crossing.Leave();
+        for (int s = 0; s < 128; s++) LayScreen(_rom, s);
+    }
     private bool Beam => _ctx.Settings.Get("SwordBeam", true);
     private readonly Dictionary<int, Dungeon> _dungeons = new();
     private Dungeon _fellIn;
@@ -497,8 +564,8 @@ public sealed partial class LinkToTheFirstMod : Mod
     private void Changed(int s)
     {
         int sx = s % 16, sy = s / 16;
-        LayScreen(_rom, s);
         _look.Refresh(s);
+        LayScreen(_rom, s);
         LandMapScreen.Forget(s);
         if (!_laidNes)
             for (int y = sy * 11; y < sy * 11 + 11; y++)
@@ -535,7 +602,7 @@ public sealed partial class LinkToTheFirstMod : Mod
         for (int ty = 0; ty < RomReader.TilesH; ty++)
             for (int tx = 0; tx < RomReader.TilesW; tx++)
                 Game.World.Tiles.SetOutdoors(_world, wx + tx * 8, wy + ty * 8,
-                    rom.IsSolid(map[ty * RomReader.TilesW + tx]) ? Shots.Low : TileBehavior.Floor);
+                    !rom.IsSolid(map[ty * RomReader.TilesW + tx]) ? TileBehavior.Floor : TallStops && _look.IsTall(x / 16 + tx / 2, (y - TopPx) / 16 + ty / 2) ? TileBehavior.Solid : Shots.Low);
     }
 
     // ---- The pictures: only of the screens around Link. The engine finds a picture's tile by a key that spreads badly:
@@ -714,6 +781,7 @@ public sealed partial class LinkToTheFirstMod : Mod
         if (Game.Link.Magic < 128) Game.Link.Magic = 128;
         {
             _caves.Leave();
+            StandClear();
             _crossing.Update(_held, Nes);
             if (_crossing.Sails) return;
             Whirl();
@@ -723,7 +791,9 @@ public sealed partial class LinkToTheFirstMod : Mod
             if (Offers()) return;
             int on = ScreenAt(Game.Link.X + 8, Game.Link.Y + 12);
             _hints.Update(on, () => _secrets.StillHidden().Where(h => h.S == on).Select(h => h.What));
-            Enemies.Update(FoesNow, on, !ByScreen || Math.Abs(Game.Camera.X - _left) < 12 && Math.Abs(Game.Camera.Y - _top) < 12);
+            bool settled = !ByScreen || Math.Abs(Game.Camera.X - _left) < 12 && Math.Abs(Game.Camera.Y - _top) < 12;
+            Enemies.Update(FoesNow, on, settled);
+            Hazards.Update(_rom, on, Top, settled);
         }
         if (_wait > 0) { _wait--; return; }
         int x = Game.Link.X + 8, y = Game.Link.Y + 12;
@@ -769,7 +839,7 @@ public sealed partial class LinkToTheFirstMod : Mod
         {
             byte given = _prizesBefore?.Invoke(b) ?? b;
             if (Game.World.ModWorld != _world && !Interiors.IsOurs(Game.World.Room)) return given;
-            return given is 0xDF or 0xE0 ? (byte)(given == 0xDF ? 0xD9 : 0xD8) : given;
+            return given switch { 0xDF => 0xD9, 0xE0 => 0xD8, 0xE1 or 0xE2 when ArrowsCost => 0xD9, _ => given };
         };
         KeepDrops();
     }
@@ -835,7 +905,7 @@ public sealed partial class LinkToTheFirstMod : Mod
     {
         if (steps) _sounds.Steps();
         _wait = 60;
-        _justOut = true;
+        _justOut = _landed = true;
         _spot = (x, y);
         Game.World.ModWorlds.Warp(_world, _world.AddExit(Land, x, y), Facing.Down);
     }

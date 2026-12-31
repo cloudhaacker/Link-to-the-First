@@ -13,7 +13,8 @@ If you are not sure, leave everything as it is. The first choice in each list be
 | Option | Choices | What it does |
 |---|---|---|
 | **Scrolling** | **Smooth** / Screen by screen | Smooth follows Link. Screen by screen stays still until he walks off the edge, and plays in 4:3. L + R switches it while you play. |
-| **Enemies outdoors** | **Everywhere in view** / About half as many / Only on Link's screen, as in Zelda 1 | For smooth scrolling, where several screens' enemies are in view at once. They may follow Link a little way off their own screen, then turn round and go home. With the last one they appear out of smoke as Link comes to a screen. Screen by screen always does that. |
+| **Enemies outdoors** | **Everywhere in view** / About half as many / Only on Link's screen, as in Zelda 1 | For smooth scrolling, where several screens' enemies are in view at once. With the last one they appear out of smoke as Link comes to a screen. Screen by screen always does that. |
+| **Enemies at the edge of their screen** | **Stay on it** / Follow a little way | For smooth scrolling. Stay on it: they lose interest once Link is some six steps away, and spread out again. Follow a little way: they come after him, and turn back sooner the further they are from home. |
 | **Look** | **Zelda 3** / NES | Zelda 3 uses that game's graphics. NES is the classic look, with your ROM's own graphics for the land, the enemies, Link and the opening. Hold L + R for a second to switch while you play. |
 | **Opening** | **Zelda 1's** / Only the mod's name | The original title, story and treasures, or straight to the point. |
 
@@ -25,6 +26,8 @@ For the most classic experience: **Screen by screen**, **NES**, **Flat** light a
 |---|---|---|
 | **A loaded game goes on** | **Where you saved** / At the first screen, as in Zelda 1 | Where you saved: on the land, in a cave, or in the same room of a dungeon, with its enemies back. Losing a life still takes you to the dungeon's door or the first screen, as in Zelda 1. |
 | **Sword beam** | **Zelda 1** / Zelda 3 | Zelda 1: with all your hearts full, every sword throws a beam. Zelda 3: only the Master Sword does. You keep the spin attack either way. |
+| **Arrows** | **A rupee each, as in Zelda 1** / Counted, as in Zelda 3 | A rupee each: buy or find arrows once, and each shot costs a rupee. The number beside the arrow is how many you can pay for. Counted: a shop sells 30, and you find more. |
+| **Weapons at trees and cliffs** | **Fly over, as in Zelda 1** / Stop, as in Zelda 3 | Outdoors, for sword beams, arrows, boomerangs and magic, the enemies' too. Water, rocks, bushes, graves and statues never stop them. |
 | **Magic meter** | **Hidden** / Shown | Zelda 1 has no magic, so nothing here uses it. |
 | **Dark rooms** | **Until the candle burns** / Never | Some dungeon rooms are dark until you light your candle in them. Never turns that off, from the next room on. |
 

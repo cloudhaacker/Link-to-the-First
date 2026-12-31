@@ -368,7 +368,7 @@ public sealed class WizardWave : ModSpriteType, Strength.IShot
         var (dx, dy) = Ways.Speed(st.Way, 3);
         s.X += dx;
         s.Y += dy;
-        if (++st.Age > 90) { End(s); return; }
+        if (++st.Age > 90 || !Game.World.IsIndoors && Game.World.Tiles.BehaviorAt(s.X + 8, s.Y + 8) == TileBehavior.Solid) { End(s); return; }
         if (Game.World.IsIndoors && Interiors.IsOurs(Game.World.Room) && (s.X - Place.X is < 20 or > 222 || s.Y - Place.Y is < Interiors.Top + 12 or > Interiors.Top + 142)) { End(s); return; }
         if (!st.Links) { s.Facing = st.Way; if (Strength.Strikes(s)) s.Remove(); return; }
         foreach (var foe in Game.Actors.Sprites.ToArray())

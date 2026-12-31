@@ -34,6 +34,7 @@ public sealed class Look
         for (int i = 0; i < q.Length; i++) { int x = s % 16 * 16 + i % 16, y = s / 16 * 11 + i / 16; _is[y * W + x] = What(x, y); }
         _parts.Clear();
         _large.Clear();
+        _trees.Clear();
         Parts();
     }
 
@@ -103,6 +104,8 @@ public sealed class Look
     private static bool Wet(int q) => q is >= 0x05 and <= 0x09 or >= 0x15 and <= 0x18 or >= 0x2E and <= 0x31;
     /// <summary>A square of water, by the file's number.</summary>
     public static bool IsWet(int q) => Wet(q);
+    /// <summary>A cliff or a tree, taller than Link (a square of the land): not water, a rock, a bush, a grave or a statue.</summary>
+    public bool IsTall(int x, int y) => _trees.Contains(y * W + x) || IsAt(x, y) is Is.Rock or Is.Fall or Is.Cave or Is.Face or Is.DeadTree;
     private static bool Leaves(int q) => q is 0x19 or 0x28;
 
     private Is What(int x, int y)
@@ -398,6 +401,7 @@ public sealed class Look
     // ---- What takes several squares: pairs of trees, dead trees, faces of stone, ways into the rock
 
     private readonly Dictionary<int, (uint[] Px, int W, int DX, int DY)> _large = new();
+    private readonly HashSet<int> _trees = new();                         // the squares of whole trees: a bush is not one
 
     private void Parts()
     {
@@ -433,7 +437,9 @@ public sealed class Look
                     // the trees stand as the file has them; one burnt, the three beside it stay as bushes
                     bool whole = Leaves(q) && Leaves(At(x + 1, y)) && Leaves(At(x, y + 1)) && Leaves(At(x + 1, y + 1));
                     foreach (int k in new[] { 0, 1, W, W + 1 }) grouped[y * W + x + k] = true;
-                    if (whole) Large(x, y, 2, 2, tree);
+                    if (!whole) continue;
+                    Large(x, y, 2, 2, tree);
+                    foreach (int k in new[] { 0, 1, W, W + 1 }) _trees.Add(y * W + x + k);
                 }
             }
 

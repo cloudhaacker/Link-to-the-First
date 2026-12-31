@@ -120,7 +120,7 @@ public sealed partial class LinkToTheFirstMod
     private static readonly string[] s_ofQuest =
     {
         "LandSeen", "LandIn", "InScreen", "OutX", "OutY", "Place", "Opened", "Bracelet", "Triforce", "Whirled", "Raft", "Ladder", "MagicKey", "Book", "Silver",
-        "RedCandle", "Power", "Letter", "HadBombs", "MoreBombs", "Coast"
+        "RedCandle", "Power", "Letter", "HadBombs", "MoreBombs", "Coast", "HasArrows"
     };
 
     private void BeginSecond()
