@@ -211,7 +211,7 @@ public sealed class Knight : ModSpriteType
 
     private readonly SpriteId _looks;
     private readonly double _speed;
-    private readonly Dictionary<int, SpriteFrame> _frames = new();
+    private readonly Dictionary<int, (ModImage Image, int X, int Y)> _frames = new();
 
     public Knight(string id, SpriteId looks, double speed, int health) => (Id, _looks, _speed, Health) = (id, looks, speed, health);
 
@@ -244,11 +244,71 @@ public sealed class Knight : ModSpriteType
             Game.Graphics.DrawWorld(DungeonSprites.Classic.Of(_looks == SpriteId.RedSpearSoldier ? 0x0B : 0x0C, side + step * 3, 3, false), 0, s.X, s.Y, 2, st.Walk.Way == Facing.Left, false, s.HitFlash > 0 && (s.Age & 2) != 0);
             return;
         }
-        int frame = st.Walk.Way switch { Facing.Down => 0, Facing.Up => 7, _ => 4 } + step;
-        // (this game's directions: 0 right, 1 left, 2 down, 3 up)
-        int head = st.Walk.Way switch { Facing.Down => 2, Facing.Up => 3, _ => 1 };
-        if (!_frames.TryGetValue(frame, out var picture)) _frames[frame] = picture = Game.Sprites[_looks].Pictures.Frame(frame, head);
-        HiddenLook.Put(picture, s, s.X, s.Y, st.Walk.Way == Facing.Right);
+        // four steps, as the game has them: down from 0, up from 7, and to the left 4, 5, 6, 5
+        step = st.Clock >> 3 & 3;
+        int frame = st.Walk.Way switch { Facing.Down => step, Facing.Up => 7 + step, _ => 4 + (step == 3 ? 1 : step) };
+        if (!_frames.TryGetValue(frame, out var picture)) _frames[frame] = picture = Picture(frame, st.Walk.Way);
+        if (picture.Image == null) return;
+        // (turned over, his own 16 dots stay where they are)
+        int x = st.Walk.Way == Facing.Right ? s.X + 16 + picture.X - picture.Image.Width : s.X - picture.X;
+        Game.Graphics.DrawWorld(picture.Image, 0, x, s.Y - picture.Y, 2, st.Walk.Way == Facing.Right, false, s.HitFlash > 0 && (Game.World.FrameCounter & 2) != 0);
+    }
+
+    // The game takes a picture of a soldier only after a moment of his own life, and so it shows him in any pose and with his head anywhere. It is put
+    // together here from the game's tables of him: his head, four pieces of him and his shield, two of his weapon.
+    private const int Middle = 24, Canvas = 64, ShieldColors = 4, FirstWithSpear = 0x43;
+    private (ModImage Image, int X, int Y) Picture(int frame, Facing way)
+    {
+        var all = Game.Sprites[_looks].Pictures.Frame(0, 2);
+        if (all == null) return default;
+        try
+        {
+            const System.Reflection.BindingFlags any = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic;
+            T Get<T>(object of, string name) => (T)of.GetType().GetProperty(name, any).GetValue(of);
+            ushort[] tiles = Get<ushort[]>(all, "SpriteVram"), colors = Get<ushort[]>(all, "Colours");
+            object head = Get<Array>(all, "Pieces").GetValue(0);
+            int page = Get<int>(head, "Char") & 0x100, own = Get<int>(head, "Pal");
+            var game = Type.GetType("Triforge.ZeldaGame.SpriteMain, Triforge.Game", true);
+            int Of(string table, int at) => Convert.ToInt32(((Array)game.GetField("kSoldier_" + table, any).GetValue(null)).GetValue(at));
+
+            var pieces = new List<(int X, int Y, int Tile, int Flags, int Size, int Pal)>();      // (the first in front)
+            // (the game's directions: 1 left, 2 down, 3 up)
+            int d = way switch { Facing.Down => 2, Facing.Up => 3, _ => 1 };
+            pieces.Add((0, -Of("Draw1_Yd", frame), Of("Draw1_Char", d), Of("Draw1_Flags", d), 16, own));
+            void Weapon()
+            {
+                for (int i = frame * 2 + 1; i >= frame * 2; i--)
+                    pieces.Add((Of("Draw3_Xd", i), Of("Draw3_Yd", i), Of("Draw3_Char", i) + ((int)_looks < FirstWithSpear ? 3 : 0), Of("Draw3_Flags", i), 8, own));
+            }
+            if (d != 3) Weapon();
+            for (int i = frame * 4 + 3; i >= frame * 4; i--)
+            {
+                bool big = Of("Draw2_Big", i) != 0;
+                pieces.Add((Of("Draw2_Xd", i), Of("Draw2_Yd", i), Of("Draw2_Char", i), Of("Draw2_Flags", i), big ? 16 : 8, big ? own : ShieldColors));
+            }
+            if (d == 3) Weapon();
+
+            var px = new uint[Canvas * Canvas];
+            for (int n = pieces.Count - 1; n >= 0; n--)
+            {
+                var (left, top, tile, flags, size, pal) = pieces[n];
+                for (int i = 0; i < size * size; i++)
+                {
+                    int x = i % size, y = i / size, sx = (flags & 0x40) != 0 ? size - 1 - x : x, sy = (flags & 0x80) != 0 ? size - 1 - y : y;
+                    int at = page * 16 - 0x400 + (((tile >> 4 & 15) + sy / 8) * 16 + (tile + sx / 8 & 15)) * 16 + sy % 8, bit = 7 - sx % 8;
+                    int c = tiles[at] >> bit & 1 | (tiles[at] >> bit + 8 & 1) << 1 | (tiles[at + 8] >> bit & 1) << 2 | (tiles[at + 8] >> bit + 8 & 1) << 3;
+                    if (c == 0) continue;
+                    uint snes = colors[pal * 16 + c], r = snes & 31, g = snes >> 5 & 31, b = snes >> 10 & 31;
+                    px[(top + y + Middle) * Canvas + left + x + Middle] = 0xFF000000 | (b << 3 | b >> 2) << 16 | (g << 3 | g >> 2) << 8 | r << 3 | r >> 2;
+                }
+            }
+            return (new ModImage(Canvas, Canvas, px), Middle, Middle);
+        }
+        catch (Exception e)
+        {
+            Game.Log.Write("LinkToTheFirst", "The Darknuts keep the game's own heads: " + e.Message);
+            return (all.Image, all.OriginX, all.OriginY);
+        }
     }
 }
 

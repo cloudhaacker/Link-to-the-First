@@ -38,7 +38,7 @@ public sealed class Feats
         {
             int l = level;
             if (l == Dungeon.Last) continue;
-            Put("level" + l, s_levels[l], $"Win the piece of the Triforce in Level {l}.", 0, () => dungeons[l].IsWon ? 1 : 0, nes => Numbered(l, nes));
+            Put("level" + l, s_levels[l], $"Win the piece of the Triforce in Level {l}.", 0, () => dungeons.Values.Any(d => d.Sign == l && d.IsWon) ? 1 : 0, nes => Numbered(l, nes));
         }
         Put("pieces", "Piece by Piece", "Win six pieces of the Triforce.", 6, Won, _ => Thing(0x1B, false));
         Put("all_pieces", "The Whole Picture", "Win all eight pieces of the Triforce.", 8, Won, _ => Thing(0x1B, false));

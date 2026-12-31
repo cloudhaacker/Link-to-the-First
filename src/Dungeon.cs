@@ -26,6 +26,8 @@ public sealed class Dungeon
     private readonly int _firstCol, _firstRow, _cols, _rows, _partsAcross;
 
     public int Level { get; }
+    /// <summary>The number the player knows it by.</summary>
+    public int Sign { get; }
     /// <summary>1 or 2: whose dungeon it is.</summary>
     public int Quest { get; }
     private readonly int _bank;
@@ -48,7 +50,7 @@ public sealed class Dungeon
     {
         Quest = rom.Quest;
         _bank = Interiors.Bank + (Quest - 1) * 10 + level;
-        (_ctx, _rom, Level, _sprites, _leave) = (ctx, rom, level, sprites, leave);
+        (_ctx, _rom, Level, Sign, _sprites, _leave) = (ctx, rom, level, rom.SignOf(level), sprites, leave);
         First = rom.FirstRoomOf(level);
         _cellars = rom.CellarsOf(level).ToHashSet();
         var all = RoomsFrom(First).ToArray();

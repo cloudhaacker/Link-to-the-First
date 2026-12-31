@@ -363,7 +363,7 @@ public sealed class DungeonMapScreen : FarMap
         float S = p.S;
         int fine = Fine(p), head = (int)(58 * S), foot = (int)(84 * S);
         var room = new Rectangle(0, head, p.Width, p.Height - head - foot);
-        p.TextCentered($"Level-{_dungeon.Level}", p.Width / 2f, 12 * S, UiTheme.Gold, UiTextSize.Title);
+        p.TextCentered($"Level-{_dungeon.Sign}", p.Width / 2f, 12 * S, UiTheme.Gold, UiTextSize.Title);
         int cw = Math.Min(Math.Min((p.Width - (int)(48 * S)) / fine / _cols, room.Height / fine / _rows * 16 / 11), RomReader.ScreenW * 2);
         if (_close) Closer(p, room, fine, cw); else Whole(p, room, fine, cw);
 

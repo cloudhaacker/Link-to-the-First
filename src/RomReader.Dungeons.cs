@@ -27,6 +27,8 @@ public sealed partial class RomReader
     private static int RoomsOf(int level) => level <= 6 ? DungeonRooms : DungeonRoomsToo;
     private static int InfoOf(int level) => Info + level * LevelInfo;
 
+    /// <summary>The number on its sign: the second quest gives some of them each other's.</summary>
+    public int SignOf(int level) => _rom[InfoOf(level) + 0x33] is >= 1 and <= 9 and var sign ? sign : level;
     public int FirstRoomOf(int level) => _rom[InfoOf(level) + 0x2F];
     public int BossRoomOf(int level) => _rom[InfoOf(level) + 0x3E];
     /// <summary>Which roar of its boss is heard in a room (1-3; 0 none).</summary>

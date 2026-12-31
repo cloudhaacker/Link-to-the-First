@@ -79,7 +79,11 @@ public sealed partial class LinkToTheFirstMod
         Lay();
         _secrets.Search();
         Enemies.Set(_rom, Top);
-        for (int level = 1; level <= 9; level++) _dungeons[level] = _dug[(quest, level)];
+        for (int level = 1; level <= 9; level++)
+        {
+            _dungeons[level] = _dug[(quest, level)];
+            _kept[level].Name = $"Level {_dungeons[level].Sign}";
+        }
         _ctx.Log($"Quest {quest}: {differ.Count} screens differ, {_secrets.Count} hidden ways");
     }
 

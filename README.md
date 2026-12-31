@@ -6,7 +6,7 @@
 
 <p align="center">
   <b>The original NES Zelda, both quests, played inside the <a href="https://github.com/Lejiww/Triforge">Triforge</a> engine from your own ROM.</b><br>
-  Early test 0.27.0
+  Early test 0.27.1
 </p>
 
 <p align="center">

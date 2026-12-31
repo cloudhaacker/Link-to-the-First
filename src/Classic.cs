@@ -181,14 +181,16 @@ public sealed class Classic
     private static readonly Facing[] s_round = { Facing.Down, Facing.Left, Facing.Up, Facing.Right };
     private int _walked;
 
+    private int _blink;
     private void Link()
     {
         var link = Game.Link;
         int module = (int)Game.World.Module;
         link.IsHidden = true;
         if (module is not (7 or 9 or 0x0B or 0x0E or 0x0F or 0x10 or 0x11 or 0x12 or 0x13 or 0x15)) return;
-        // the game counts the time he can't be hurt as it draws him, which it does not here
-        if (module is 7 or 9 && Game.Memory.submodule_index == 0 && Game.Memory.countdown_for_blink > 0) Game.Memory.countdown_for_blink--;
+        // the game counts the time he can't be hurt as it draws him: not here before Triforge 1.11, so it is done where it still is as it was left
+        if (module is 7 or 9 && Game.Memory.submodule_index == 0 && Game.Memory.countdown_for_blink > 0 && Game.Memory.countdown_for_blink == _blink) Game.Memory.countdown_for_blink--;
+        _blink = Game.Memory.countdown_for_blink;
         if (link.IsCapeOn || link.Blinking > 0 && (Clock & 2) != 0 && module != 0x12) return;
         var way = link.Facing;
         int x = link.X, y = link.Y + 8 - link.Z, sword = Game.Items[Equipment.Sword].Level;

@@ -10,7 +10,7 @@ public sealed partial class LinkToTheFirstMod : Mod
 {
     public override string Id => "LinkToTheFirst";
     public override string Name => "Link to the First";
-    public override Version Version => new(0, 27, 0);
+    public override Version Version => new(0, 27, 1);
     public override string Author => "cloudhaacker, Claude AI";
     public override string Description => "EARLY TEST. The original NES game, played inside Triforge: the whole overworld, both quests with their nine dungeons each, and the endings. "
         + "Play it in Zelda 3's look or in the classic NES look, scrolling smoothly or screen by screen, and switch at any time. Maps that fill in as you explore, optional hints, saves that go on where you stopped, achievements of its own.\n\n"
@@ -81,7 +81,7 @@ public sealed partial class LinkToTheFirstMod : Mod
         _music.KeepRecordings(Game.World.ModWorld == _world || UnderOurs);
     }
 
-    private ModMenu Menu() => new ModMenu("Link to the First", "Early test 0.27")
+    private ModMenu Menu() => new ModMenu("Link to the First", "Early test 0.27.1")
         .Text(() => _status)
         .Choice("Scrolling", new[] { "Smooth", "Screen by screen" }, () => ByScreen ? 1 : 0, v => _ctx.Settings.Set("ByScreen", v == 1),
             "Or press L and R together while playing. Smooth follows Link. Screen by screen stays still until he walks off the edge, and plays in 4:3.")
@@ -173,7 +173,7 @@ public sealed partial class LinkToTheFirstMod : Mod
         if (!Has("LandIn", s) && !(_dungeons.TryGetValue(inside, out var d) && d.WasIn(d.First))) return null;
         float x = 0.5f, y = 0.5f;
         foreach (var ((tx, ty), of) in _waysIn) if (of == s) { (x, y) = ((tx % 16 + 0.5f) / 16, (ty - Top - s / 16 * 11 + 0.5f) / 11); break; }
-        if (inside is > 0 and < 10) return new($"Level-{inside}", inside, false, x, y);
+        if (inside is > 0 and < 10) return new($"Level-{_rom.SignOf(inside)}", _rom.SignOf(inside), false, x, y);
         if (inside < 16) return null;
         var (name, shop) = CaveScene.Called(_rom.CaveOf(inside - 16));
         return new(name, 0, shop, x, y);
