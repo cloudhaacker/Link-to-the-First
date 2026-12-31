@@ -10,7 +10,7 @@ public sealed partial class LinkToTheFirstMod : Mod
 {
     public override string Id => "LinkToTheFirst";
     public override string Name => "Link to the First";
-    public override Version Version => new(0, 24, 0);
+    public override Version Version => new(0, 25, 0);
     public override string Author => "cloudhaacker, Claude AI";
     public override string Description => "EARLY TEST. The original NES game, played inside Triforge: the whole overworld, both quests with their nine dungeons each, and the endings. "
         + "Play it in Zelda 3's look or in the classic NES look, scrolling smoothly or screen by screen, and switch at any time. Maps that fill in as you explore, optional hints, saves that go on where you stopped, achievements of its own.\n\n"
@@ -81,7 +81,7 @@ public sealed partial class LinkToTheFirstMod : Mod
         _music.KeepRecordings(Game.World.ModWorld == _world || UnderOurs);
     }
 
-    private ModMenu Menu() => new ModMenu("Link to the First", "Early test 0.24")
+    private ModMenu Menu() => new ModMenu("Link to the First", "Early test 0.25")
         .Text(() => _status)
         .Choice("Scrolling", new[] { "Smooth", "Screen by screen" }, () => ByScreen ? 1 : 0, v => _ctx.Settings.Set("ByScreen", v == 1),
             "Or press L and R together while playing. Smooth follows Link. Screen by screen stays still until he walks off the edge, and plays in 4:3.")
@@ -217,7 +217,7 @@ public sealed partial class LinkToTheFirstMod : Mod
         Dig(rom, foes);
         _music.Songs = new OriginalMusic(_ctx, rom.Program);
         _sounds = new Sounds(_ctx, rom.Program, () => Nes);
-        _crossing = new Crossing(_ctx, rom, TopPx, (x, y, solid) => Game.World.Tiles.SetOutdoors(_world, x * 16, TopPx + y * 16, 2, 2, solid ? TileBehavior.Solid : TileBehavior.Floor));
+        _crossing = new Crossing(_ctx, rom, TopPx, (x, y, solid) => Game.World.Tiles.SetOutdoors(_world, x * 16, TopPx + y * 16, 2, 2, solid ? Shots.Low : TileBehavior.Floor));
         Drops();
         _ctx.Log(Enemies.Set(rom, Top));
         Enemies.Follow(_world);
@@ -535,7 +535,7 @@ public sealed partial class LinkToTheFirstMod : Mod
         for (int ty = 0; ty < RomReader.TilesH; ty++)
             for (int tx = 0; tx < RomReader.TilesW; tx++)
                 Game.World.Tiles.SetOutdoors(_world, wx + tx * 8, wy + ty * 8,
-                    rom.IsSolid(map[ty * RomReader.TilesW + tx]) ? TileBehavior.Solid : TileBehavior.Floor);
+                    rom.IsSolid(map[ty * RomReader.TilesW + tx]) ? Shots.Low : TileBehavior.Floor);
     }
 
     // ---- The pictures: only of the screens around Link. The engine finds a picture's tile by a key that spreads badly:
@@ -657,7 +657,7 @@ public sealed partial class LinkToTheFirstMod : Mod
             GatherKeys();
             Rules();
             Strength.Update();
-            if (Game.World.ModWorld == _world && !Game.World.IsIndoors) Enemies.Settle();
+            if (Game.World.ModWorld == _world && !Game.World.IsIndoors) { Enemies.Settle(); Shots.Update(); }
             // the engine saves only once the other game's own story has begun (its Link has his sword)
             if ((int)Game.World.Module is 7 or 9 && Game.Story.Progress == StoryProgress.Start) Game.Story.Progress = StoryProgress.UncleGaveSword;
             Quiet();

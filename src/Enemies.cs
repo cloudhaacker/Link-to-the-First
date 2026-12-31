@@ -130,6 +130,7 @@ public static class Enemies
         if (s == null) return false;
         Game.Memory.Set_sprite_N_word(s.Slot, 0xFFFF);
         s_out[s.Slot] = (s, p);
+        s_bored.Remove(s.Slot);                                 // (that was whoever had this slot before)
         Classic.Kinds[s.Slot] = p.Enemy;
         s_new[s.Slot] = s;
         return true;
@@ -146,8 +147,8 @@ public static class Enemies
         if (way != s_way) { s_way = way; SendAllAway(); }
         foreach (var (slot, o) in s_out.ToArray()) if (!o.Sprite.Exists) s_out.Remove(slot);
         Remember(screen);
-        if (way == Way.OneScreen) OneScreen(screen, settled); else InView(way == Way.Fewer);
-        foreach (var (_, o) in s_out) if (o.From.Id == SpriteId.Ropa && o.Sprite.IsActive) Roam(o.Sprite);
+        if (way == Way.OneScreen) OneScreen(screen, settled); else InView(way == Way.Fewer, screen);
+        foreach (var (_, o) in s_out) if (o.From.Id == SpriteId.Ropa && o.Sprite.IsActive && !s_bored.ContainsKey(o.Sprite.Slot)) Roam(o.Sprite);
         s_fresh = false;
     }
 
@@ -165,15 +166,15 @@ public static class Enemies
 
     // ---- Every screen's: each comes in just before his place is in view, and leaves once he is far out of it.
 
-    private static void InView(bool fewer)
+    private static void InView(bool fewer, int screen)
     {
-        const int Away = 128, Near = 48, Edge = 16;
+        const int Away = 128, Near = 48;
         var (vx, vy, vw, vh) = Game.World.View;
         int Out(int x, int y) => Math.Max(Math.Max(vx - 16 - x, x - vx - vw), Math.Max(vy - 16 - y, y - vy - vh));
         bool Within(int x, int y, int by) => x > vx - 16 - by && x < vx + vw + by && y > vy - 16 - by && y < vy + vh + by;
         foreach (var s in Game.Actors.Sprites.ToList()) if (!Within(s.X, s.Y, Away)) s.Remove();
         Come();
-        Follow();
+        Follow(screen);
         int free = Most - Game.Actors.Sprites.Count() - s_coming.Count;
         for (int row = Math.Max(0, (vy - Near) / 16 - s_top) / 11; row < RomReader.Down && (s_top + row * 11) * 16 < vy + vh + Near; row++)
             for (int col = Math.Max(0, vx - Near) / RomReader.ScreenW; col < RomReader.Across && col * RomReader.ScreenW < vx + vw + Near; col++)
@@ -254,13 +255,20 @@ public static class Enemies
         }
     }
 
-    // ---- In between, as in this game: whoever is after Link comes along, off his own screen too, but only so far, and only a few at a time. Then he has
-    // enough of it and goes home. There is no line that stops him: he turns round.
+    // ---- In between, as in this game: whoever is after Link comes along, off his own screen too. There is no line that stops him: the further he is
+    // from home, the sooner he has enough of it, and sooner still if others are out already. Then he goes back to some place of his own, in the way
+    // he moves, and leaves Link alone for a while, so that nobody waits at the border. Link on their screen has all of them after him again.
 
-    private const int Moment = 20, Far = 104, Followers = 2, Enough = 240;
-    private static readonly Dictionary<int, int> s_bored = new();              // by slot: for how long yet
+    private const int Moment = 20, Followers = 2, Enough = 240, Inside = 32, Edge = 16;
+    private const double Waits = 0.006;                                       // whoever stands at the border with Link beyond it: three seconds or so
+    private static readonly Dictionary<int, Home> s_bored = new();             // by slot
 
-    private static void Follow()
+    private sealed class Home { public int For, X, Y, WasX, WasY, State; }     // for how long yet, where to, and where he was
+
+    /// <summary>How likely he is to have enough of it in this frame, so far off his screen: half of them have before four squares, few come beyond seven.</summary>
+    public static double Tires(int off, bool many) => off <= 0 ? 0 : 1.3e-5 * off * off * (many ? 10 : 1) + (many ? 0.02 : 0.001);
+
+    private static void Follow(int screen)
     {
         int after = 0;
         foreach (var (slot, o) in s_out.OrderBy(o => s_bored.ContainsKey(o.Key)))
@@ -268,20 +276,81 @@ public static class Enemies
             var s = o.Sprite;
             if (!s.IsActive) continue;
             int left = o.From.Screen % 16 * RomReader.ScreenW, top = s_top * 16 + o.From.Screen / 16 * RomReader.ScreenH - 4;
-            int dx = s.X < left ? s.X - left : Math.Max(0, s.X - (left + RomReader.ScreenW - 16)), dy = s.Y < top ? s.Y - top : Math.Max(0, s.Y - (top + RomReader.ScreenH - 12));
-            int off = Math.Max(Math.Abs(dx), Math.Abs(dy));
-            if (s_bored.TryGetValue(slot, out int yet))
+            int Off(int by, out int dx, out int dy)
             {
-                if (yet > 0) s_bored[slot] = yet - 1; else if (off == 0) s_bored.Remove(slot);
+                dx = s.X < left + by ? s.X - left - by : Math.Max(0, s.X - (left + RomReader.ScreenW - 16 - by));
+                dy = s.Y < top + by ? s.Y - top - by : Math.Max(0, s.Y - (top + RomReader.ScreenH - 12 - by));
+                return Math.Max(Math.Abs(dx), Math.Abs(dy));
             }
-            else if (off > Far || off > 0 && ++after > Followers) s_bored[slot] = Enough;
-            else continue;
-            bool round = false;
-            if (dx != 0 && Math.Sign(s.VelocityX) == Math.Sign(dx)) { s.VelocityX = -s.VelocityX; round = Math.Abs(s.VelocityX) >= Math.Abs(s.VelocityY); }
-            if (dy != 0 && Math.Sign(s.VelocityY) == Math.Sign(dy)) { s.VelocityY = -s.VelocityY; round |= Math.Abs(s.VelocityY) >= Math.Abs(s.VelocityX); }
-            if (round && o.From.Id is SpriteId.Octorok or SpriteId.Moblin or SpriteId.Lynel) s.Facing = Math.Abs(s.VelocityX) >= Math.Abs(s.VelocityY) ? s.VelocityX < 0 ? Facing.Left : Facing.Right : s.VelocityY < 0 ? Facing.Up : Facing.Down;     // (whoever walks looks where he goes)
+            int off = Off(0, out _, out _);
+            if (!s_bored.TryGetValue(slot, out var home))
+            {
+                double tires = off > 0 ? Tires(off, ++after > Followers) : screen != o.From.Screen && Off(Edge, out _, out _) > 0 ? Waits : 0;
+                if (tires == 0 || Random.Shared.NextDouble() >= tires) continue;
+                s_bored[slot] = home = new Home { For = Enough + Random.Shared.Next(Enough), WasX = s.X, WasY = s.Y, State = s.AiState };
+                Choose(home, left, top);
+            }
+            else if (off == 0 && (home.For <= 0 || screen == o.From.Screen)) { s_bored.Remove(slot); continue; }
+            home.For--;
+            if (Math.Abs(s.X - home.WasX) > 8 || Math.Abs(s.Y - home.WasY) > 8) (home.WasX, home.WasY) = (s.X, s.Y);       // (struck back, or moved by something else)
+            if (Math.Abs(home.X - s.X) < 12 && Math.Abs(home.Y - s.Y) < 12) Choose(home, left, top);
+            Off(Inside, out int dx, out int dy);
+            Return(s, o.From.Id, home, dx, dy, left, top);
+            (home.WasX, home.WasY, home.State) = (s.X, s.Y, s.AiState);
         }
         foreach (int slot in s_bored.Keys.ToArray()) if (!s_out.ContainsKey(slot)) s_bored.Remove(slot);
+    }
+
+    private static bool IsFree(int x, int y) => Game.World.Tiles.BehaviorAt(x, y) == TileBehavior.Floor;
+
+    // Some place on his own screen, away from its edges.
+    private static void Choose(Home home, int left, int top)
+    {
+        for (int i = 0; i < 20; i++)
+        {
+            (home.X, home.Y) = (left + Random.Shared.Next(Inside + 8, RomReader.ScreenW - Inside - 24), top + Random.Shared.Next(Inside + 8, RomReader.ScreenH - Inside - 20));
+            if (IsFree(home.X + 8, home.Y + 8)) return;
+        }
+    }
+
+    // On the way home, each as he moves. (dx, dy: how far he is out of the middle of his screen)
+    private static void Return(Sprite s, SpriteId kind, Home home, int dx, int dy, int left, int top)
+    {
+        int hx = home.X - s.X, hy = home.Y - s.Y;
+        double far = Math.Max(1, Math.Sqrt(hx * hx + hy * hy));
+        switch (kind)
+        {
+            case SpriteId.Tektite or SpriteId.Ropa:                 // a hop, once begun, is hopped to its end: the next one leads home
+                if (home.State != 0 || s.AiState == 0) return;
+                if (Random.Shared.Next(3) == 0) Choose(home, left, top);      // (something may be in the way)
+                int fast = Math.Max(Math.Abs(s.VelocityX), Math.Abs(s.VelocityY));
+                if (kind == SpriteId.Tektite) (s.VelocityX, s.VelocityY) = (hx < 0 ? -fast : fast, hy < 0 ? -fast : fast);
+                else (s.VelocityX, s.VelocityY) = ((int)(hx / far * fast), (int)(hy / far * fast));
+                return;
+            case SpriteId.Leever when s.AiState == 0:               // under the sand, where the game takes him to Link each frame
+                int x = home.WasX + (int)Math.Round(hx / far), y = home.WasY + (int)Math.Round(hy / far);
+                if (IsFree(x + 2, y + 4) && IsFree(x + 13, y + 4) && IsFree(x + 2, y + 14) && IsFree(x + 13, y + 14)) (s.X, s.Y) = (x, y);
+                else { (s.X, s.Y) = (home.WasX, home.WasY); Choose(home, left, top); }
+                return;
+            case SpriteId.Leever when s.AiState == 2:
+                double speed = Math.Max(8, Math.Sqrt(s.VelocityX * s.VelocityX + s.VelocityY * s.VelocityY));
+                (s.VelocityX, s.VelocityY) = ((int)(hx / far * speed), (int)(hy / far * speed));
+                return;
+            case SpriteId.Leever: return;
+            case SpriteId.Lynel:                                    // he goes to a place he has chosen: this one
+                if (s.AiState != 1) return;
+                if (home.State != 1) Choose(home, left, top);
+                Game.Memory.Set_sprite_A(s.Slot, (byte)home.X);
+                Game.Memory.Set_sprite_B(s.Slot, (byte)(home.X >> 8));
+                Game.Memory.Set_sprite_C(s.Slot, (byte)home.Y);
+                Game.Memory.Set_sprite_E(s.Slot, (byte)(home.Y >> 8));
+                return;
+        }
+        // whoever walks as it comes to him turns round
+        bool round = false;
+        if (dx != 0 && Math.Sign(s.VelocityX) == Math.Sign(dx)) { s.VelocityX = -s.VelocityX; round = Math.Abs(s.VelocityX) >= Math.Abs(s.VelocityY); }
+        if (dy != 0 && Math.Sign(s.VelocityY) == Math.Sign(dy)) { s.VelocityY = -s.VelocityY; round |= Math.Abs(s.VelocityY) >= Math.Abs(s.VelocityX); }
+        if (round && kind is SpriteId.Octorok or SpriteId.Moblin) s.Facing = Math.Abs(s.VelocityX) >= Math.Abs(s.VelocityY) ? s.VelocityX < 0 ? Facing.Left : Facing.Right : s.VelocityY < 0 ? Facing.Up : Facing.Down;     // (he looks where he goes)
     }
 
     // As in the first game none leaves his screen: else those that hop after Link would gather round him from all sides.
