@@ -10,7 +10,7 @@ public sealed partial class LinkToTheFirstMod : Mod
 {
     public override string Id => "LinkToTheFirst";
     public override string Name => "Link to the First";
-    public override Version Version => new(0, 27, 1);
+    public override Version Version => new(0, 27, 2);
     public override string Author => "cloudhaacker, Claude AI";
     public override string Description => "EARLY TEST. The original NES game, played inside Triforge: the whole overworld, both quests with their nine dungeons each, and the endings. "
         + "Play it in Zelda 3's look or in the classic NES look, scrolling smoothly or screen by screen, and switch at any time. Maps that fill in as you explore, optional hints, saves that go on where you stopped, achievements of its own.\n\n"
@@ -81,7 +81,7 @@ public sealed partial class LinkToTheFirstMod : Mod
         _music.KeepRecordings(Game.World.ModWorld == _world || UnderOurs);
     }
 
-    private ModMenu Menu() => new ModMenu("Link to the First", "Early test 0.27.1")
+    private ModMenu Menu() => new ModMenu("Link to the First", "Early test 0.27.2")
         .Text(() => _status)
         .Choice("Scrolling", new[] { "Smooth", "Screen by screen" }, () => ByScreen ? 1 : 0, v => _ctx.Settings.Set("ByScreen", v == 1),
             "Or press L and R together while playing. Smooth follows Link. Screen by screen stays still until he walks off the edge, and plays in 4:3.")
@@ -460,7 +460,7 @@ public sealed partial class LinkToTheFirstMod : Mod
     }
 
     // What the player chose of the two games' rules.
-    private bool _hiddenMeter;
+    private bool _hiddenMeter, _hiddenArrows;
     private void Rules()
     {
         Game.Items.Functions.SwordBeamFrom = Beam ? 1 : null;
@@ -475,6 +475,14 @@ public sealed partial class LinkToTheFirstMod : Mod
         bool hide = !_ctx.Settings.Get("MagicMeter", false);
         if (hide != _hiddenMeter) Game.Ui.Hud.SetPart(HudPart.MagicMeter, 0, 0, _hiddenMeter = hide);
         TakeOutMeter(hide);
+        // arrows that are paid for have no number, as in the first game: the keys move up to where it was
+        bool none = ArrowsCost && (UnderOurs || Game.World.ModWorld == _world);
+        if (none != _hiddenArrows)
+        {
+            _hiddenArrows = none;
+            Game.Ui.Hud.SetPart(HudPart.Arrows, 0, 0, none);
+            Game.Ui.Hud.SetPart(HudPart.Keys, none ? -3 : 0, 0, false);
+        }
         // the meter's column holds the item box's left side too: drawn again
         if (hide && Game.Graphics.IsHudShown) Game.Graphics.DrawHud(s_boxSide, 0, 37, 20);     // (the engine slides it with the bar, as the menu comes and goes)
         foreach (var d in _dungeons.Values) d.ByScreen = ByScreen;

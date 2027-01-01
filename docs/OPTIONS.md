@@ -26,7 +26,7 @@ For the most classic experience: **Screen by screen**, **NES**, **Flat** light a
 |---|---|---|
 | **A loaded game goes on** | **Where you saved** / At the first screen, as in Zelda 1 | Where you saved: on the land, in a cave, or in the same room of a dungeon, with its enemies back. Losing a life still takes you to the dungeon's door or the first screen, as in Zelda 1. |
 | **Sword beam** | **Zelda 1** / Zelda 3 | Zelda 1: with all your hearts full, every sword throws a beam. Zelda 3: only the Master Sword does. You keep the spin attack either way. |
-| **Arrows** | **A rupee each, as in Zelda 1** / Counted, as in Zelda 3 | A rupee each: buy or find arrows once, and each shot costs a rupee. The number beside the arrow is how many you can pay for. Counted: a shop sells 30, and you find more. |
+| **Arrows** | **A rupee each, as in Zelda 1** / Counted, as in Zelda 3 | A rupee each: buy or find arrows once, and each shot costs a rupee. The status bar has no arrow count, just as in the first game. Counted: a shop sells 30, and you find more. |
 | **Weapons at trees and cliffs** | **Fly over, as in Zelda 1** / Stop, as in Zelda 3 | Outdoors, for sword beams, arrows, boomerangs and magic, the enemies' too. Water, rocks, bushes, graves and statues never stop them. |
 | **Magic meter** | **Hidden** / Shown | Zelda 1 has no magic, so nothing here uses it. |
 | **Dark rooms** | **Until the candle burns** / Never | Some dungeon rooms are dark until you light your candle in them. Never turns that off, from the next room on. |
